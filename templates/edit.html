@@ -25,7 +25,7 @@
 <a class="text-link" target="_blank" rel="noopener" href="{% url 'suggest_skill' %}">Предложить навык</a></fieldset>
 {% elif field.name == 'seeking' %}<fieldset class="field status-editor" id="profile-seeking"><legend>{{ field.label }}</legend>
 <input type="hidden" name="seeking_present" value="1">{{ field }}{{ field.errors }}<small class="muted" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
-<small class="muted">«Набираю в проект» появляется, пока у вас есть открытая роль в <a class="text-link" href="{% url 'projects:mine' %}">МАИ Проектах</a>.</small></fieldset>
+<small class="muted">«Набираю в проект» появляется, пока у вас есть открытая роль в MAIProjects.</small></fieldset>
 {% else %}<div class="field">{{ field.label_tag }}{% if not field.field.required %}<small>необязательно</small>{% endif %}{{ field }}{% if field.help_text %}<small class="muted" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% endif %}
 {% endfor %}
 {% endif %}
@@ -42,8 +42,5 @@
 {% if connections %}<p id="profile-draft-status" class="muted" role="status"></p>{% endif %}
 <div class="form-foot"><button class="button" form="editor-form" type="submit">Сохранить</button><a class="text-link"{% if connections %} id="cancel-profile-edit"{% endif %} href="{{ cancel_url }}">Отмена</a></div>
 </div>{% if deletable %}<details class="skill-group"><summary>Удалить запись об опыте</summary><form method="post">{% csrf_token %}<button class="button outline" name="action" value="delete">Подтвердить удаление</button></form></details>{% endif %}
-{% if connections and profile.pk %}
-<section><div class="section-title"><h2>Проекты</h2><a class="text-link" href="{% url 'projects:new' %}">Добавить проект</a></div>
-<a class="text-link" href="{% url 'projects:mine' %}">Мои проекты в МАИ Projects</a></section>
-{% endif %}</div>
+</div>
 {% endblock %}

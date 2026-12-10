@@ -244,7 +244,7 @@
       panelLink.href = other.pathname;
       panelLink.textContent = map ? "В каталог" : "К карте";
       results.hidden = !map;
-      document.title = (map ? "Карта клуба" : "Каталог участников") + " · Мои кореша";
+      document.title = (map ? "Карта клуба" : "Каталог участников") + " · MAIKoresha";
       document.dispatchEvent(new Event("people:view-changed"));
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
         (map ? mapPane : directoryPane).animate([

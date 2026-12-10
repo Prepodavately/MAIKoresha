@@ -1,6 +1,6 @@
 PRODUCTS = (
-    {"namespace": "", "name": "МАИ Кореша", "home": "home", "logo": "koresha-logo.webp"},
-    {"namespace": "projects", "name": "МАИ Projects", "home": "projects:index", "logo": "projects-logo.webp"},
+    {"namespace": "", "name": "MAIKoresha", "home": "home", "logo": "koresha-logo.webp"},
+    {"namespace": "projects", "name": "MAIProjects", "home": "projects:index", "logo": "projects-logo.webp"},
 )
 
 

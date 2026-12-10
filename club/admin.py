@@ -8,7 +8,7 @@ from .forms import ProfileForm
 from .models import GroupDirectoryEntry
 
 
-admin.site.site_header = "Мои кореша · Управление клубом"
+admin.site.site_header = "MAIKoresha · Управление клубом"
 admin.site.site_title = "Администрирование клуба"
 admin.site.index_title = "Панель администратора"
 

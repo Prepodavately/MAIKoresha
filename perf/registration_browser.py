@@ -1,4 +1,4 @@
-"""Run with Playwright and a local Chromium: manage.py test perf.registration_browser."""
+"""Install Playwright's Chromium and WebKit, then run manage.py test perf.registration_browser."""
 import os
 import re
 from unittest.mock import patch
@@ -16,7 +16,7 @@ from django.utils.html import format_html
 from playwright.sync_api import expect, sync_playwright
 
 from club import providers
-from club.models import Membership, Profile, VerifiedEmail
+from club.models import GroupDirectoryEntry, Membership, Profile, VerifiedEmail
 from config.urls import urlpatterns as production_urls
 
 
@@ -52,6 +52,29 @@ class RegistrationBrowserTests(StaticLiveServerTestCase):
 
     def fits(self, page):
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
+    def test_mobile_login_and_registration_layout(self):
+        with sync_playwright() as pw:
+            with pw.webkit.launch() as browser:
+                for width in (320, 375, 393):
+                    device = {**pw.devices["iPhone 13"], "viewport": {"width": width, "height": 812}}
+                    with self.subTest(width=width), browser.new_context(**device) as context:
+                        page = context.new_page()
+                        page.goto(self.live_server_url + reverse("login"))
+                        logo = page.get_by_role("img", name="MAIKoresha")
+                        expect(logo).to_be_visible()
+                        self.assertGreater(logo.bounding_box()["width"], 0)
+                        for screen in ("login", "register"):
+                            if screen == "register":
+                                page.get_by_role("link", name="Зарегистрироваться").click()
+                            email = page.locator('input[type="email"]')
+                            email.focus()
+                            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                            self.assertGreaterEqual(email.evaluate("el => parseFloat(getComputedStyle(el).fontSize)"), 16)
+                            for item in page.locator(".auth-page input:visible, .auth-page button:visible").all():
+                                rect = item.bounding_box()
+                                self.assertGreaterEqual(rect["x"], 0)
+                                self.assertLessEqual(rect["x"] + rect["width"], width + 1)
 
     def password_lifecycle(self, page, personal, initial):
         url = self.live_server_url
@@ -155,11 +178,10 @@ class RegistrationBrowserTests(StaticLiveServerTestCase):
         password = "Local-fixture-Password-27"
         url = self.live_server_url
         page.goto(url)
-        logo = page.get_by_role("img", name="Мои кореша")
+        logo = page.get_by_role("img", name="MAIKoresha")
         expect(logo).to_be_visible()
         expect(logo).to_have_count(1)
-        expect(logo).to_have_attribute("src", "/static/koresha-logo.svg")
-        self.assertTrue(logo.evaluate("(el) => el.complete && el.naturalWidth > 0"))
+        self.assertTrue(logo.evaluate("el => el.getBBox().width > 0 && el.getBoundingClientRect().right <= innerWidth"))
         expect(page.get_by_role("heading", name="Вход", exact=True)).to_be_visible()
         self.fits(page)
         expect(page.get_by_label("Пароль")).to_be_visible()
@@ -276,6 +298,8 @@ class RegistrationBrowserTests(StaticLiveServerTestCase):
         self.assertEqual(errors, [])
 
     def test_registration_and_returning_login(self):
+        for course, code in ((1, "М8О-103БВ-26"), (2, "М8О-201БВ-25")):
+            GroupDirectoryEntry.objects.get_or_create(code=code, defaults={"course": course, "source": "https://mai.ru/"})
         # A distinct origin exercises the actual browser redirect and session-cookie boundary.
         provider_origin = self.live_server_url.replace("://localhost:", "://127.0.0.1:")
         urls = {key: provider_origin + "/test-provider/" + key + "/" for key in ("github", "telegram")}

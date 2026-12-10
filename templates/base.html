@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b0c10">
-  <title>{% block title %}Мои кореша{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'club.css' %}?v=careers-storefront">
+  <title>{% block title %}MAIKoresha{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'club.css' %}?v=mobile-auth">
   {% if not layout_preview %}<script src="{% static 'avatar-fallback.js' %}?v=spotlight-banner" defer></script>{% endif %}
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'glass.css' %}?v=wordmarks">
@@ -23,7 +23,7 @@
   <a class="skip" href="#main">К содержанию</a>
   {% block masthead %}<header class="mast"><div class="shell mast-inner">
     <div class="brand-switch" style="--wordmark-ink:url(#wordmark-ink)">
-      <a class="logo" href="{% url active_product.home %}" aria-label="{% if active_product.namespace %}{{ active_product.name }}, главная{% else %}Мои кореша, главная{% endif %}"><img src="{% static active_product.logo %}" alt="{{ active_product.name }}"></a>
+      <a class="logo" href="{% url active_product.home %}" aria-label="{{ active_product.name }}, главная"><img src="{% static active_product.logo %}" alt="{{ active_product.name }}"></a>
       {% if user.is_authenticated %}<details class="app-picker">
         <summary aria-label="Выбрать приложение"><span aria-hidden="true"></span></summary>
         <div class="app-list liquid" role="group" aria-label="Приложения МАИ">{% for product in products %}
@@ -33,7 +33,7 @@
     </div>
     {% if user.is_authenticated %}
       <nav class="liquid" aria-label="Навигация {{ active_product.name }}">
-      {% if active_product.namespace == 'projects' %}<a data-project-scope href="{% url 'projects:index' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if request.resolver_match.url_name == 'index' or layout_preview == 'catalog' %}aria-current="page"{% endif %}>Все проекты</a><a data-project-scope href="{% url 'projects:mine' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if mine %}aria-current="page"{% endif %}>Мои проекты</a>
+      {% if active_product.namespace == 'projects' %}<a data-project-scope href="{% url 'projects:index' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if request.resolver_match.url_name == 'index' or layout_preview == 'catalog' %}aria-current="page"{% endif %}>Все проекты</a><a data-project-scope href="{% url 'projects:mine' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if mine %}aria-current="page"{% endif %}>С моим участием</a>
       {% else %}<a data-people-view {% if people_view == 'home' %}aria-current="page"{% endif %} href="{% url 'home' %}{% if people_query %}?{{ people_query }}{% endif %}">Карта</a><a data-people-view id="nav-directory" {% if people_view == 'directory' %}aria-current="page"{% endif %} href="{% url 'directory' %}{% if people_query %}?{{ people_query }}{% endif %}">Каталог</a>{% endif %}
       {% if user.is_staff %}<a href="{% url 'admin:index' %}">Админка</a>{% endif %}
       </nav>

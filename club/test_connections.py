@@ -1,6 +1,10 @@
 import base64
+import gzip
 import hashlib
+import io
+import json
 import time
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -84,6 +88,39 @@ class ConnectionTests(TestCase):
         response = self.telegram({"preferred_username": "renamed"}, params=params)
         self.assertRedirects(response, reverse("home"))
         self.assertEqual(int(self.client.session["_auth_user_id"]), self.member.user_id)
+
+    def test_next_day_login_with_cold_keys_and_compressed_responses(self):
+        self.profile()
+        yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+        class Yesterday(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return yesterday.astimezone(tz)
+
+        with patch("jwt.api_jwt.datetime", Yesterday):
+            self.telegram({"iat": int(yesterday.timestamp()), "exp": int(yesterday.timestamp()) + 600})
+        link = self.member.linked_accounts.get()
+        self.client.logout()
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+        jwks = {"keys": [{**jwk, "kid": "today", "alg": "RS256"}]}
+        now = int(time.time())
+        token = jwt.encode({"iss": providers.TELEGRAM_ISSUER, "sub": link.external_id, "aud": "1234",
+                            "iat": now, "exp": now + 600}, key, algorithm="RS256", headers={"kid": "today"})
+        keys = providers.TelegramSigningKeys(providers.telegram_keys.uri)
+        responses = [io.BytesIO(gzip.compress(json.dumps(obj).encode())) for obj in ({"id_token": token}, jwks)]
+        params = self.start("telegram", action="login")
+        with patch.object(providers, "telegram_keys", keys), patch.object(
+            providers, "open_provider_request", side_effect=[responses[0], TimeoutError(), responses[1]],
+        ) as http:
+            page = self.client.get(reverse("telegram_callback"), {"state": params["state"], "code": "fresh"})
+            self.assertRedirects(page, reverse("home"))
+            self.assertEqual(keys.get_signing_key("today").key_id, "today")
+            self.assertEqual([call.args[0].full_url for call in http.call_args_list],
+                             [providers.TELEGRAM_ISSUER + "/token", keys.uri, keys.uri])
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.member.user_id)
+        self.assertEqual(self.member.linked_accounts.get().pk, link.pk)
 
     def test_signed_telegram_visibility_toggles_and_disconnect(self):
         profile = self.profile()
@@ -197,6 +234,8 @@ class ConnectionTests(TestCase):
             public = visitor.get(reverse("person", args=[profile.pk]))
             settings = self.client.get(reverse("account_settings"))
             editor = self.client.get(reverse("edit_profile"), {"section": "settings"})
+            self.assertNotContains(editor, f'href="{reverse("projects:new")}"')
+            self.assertNotContains(editor, f'href="{reverse("projects:mine")}"')
             for page in (preview, public):
                 self.assertNotContains(page, links[provider])
                 for text in ("Личные сведения", "private@example.org", "Редактировать профиль", "Привязанные аккаунты"):

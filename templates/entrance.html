@@ -1,5 +1,5 @@
 {% extends "auth_layout.html" %}
-{% block title %}{% if denied %}Доступ к клубу закрыт{% else %}Введите почту МАИ{% endif %} · Мои кореша{% endblock %}
+{% block title %}{% if denied %}Доступ к клубу закрыт{% else %}Введите почту МАИ{% endif %} · MAIKoresha{% endblock %}
 {% block auth_header %}
   {% if denied %}<h1>Доступ к клубу закрыт</h1>
   {% else %}<h1>Введите почту МАИ</h1><p>Используйте свой адрес @{{ domain }}.</p>{% endif %}

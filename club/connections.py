@@ -139,6 +139,10 @@ def callback(request, provider):
         # Exception messages and URLs can contain provider credentials or personal data.
         logger.warning("OAuth callback failed provider=%s intent=%s error=%s status=%s",
                        provider, intent, type(error).__name__, getattr(error, "code", None))
+        if provider == "telegram" and intent == "login":
+            return return_to_flow(request, provider, intent, messages.ERROR,
+                                  "Не удалось подтвердить вход через Telegram. Начните вход ещё раз или войдите по почте. "
+                                  "Обновлять привязку в профиле не требуется.")
         return return_to_flow(request, provider, intent, messages.ERROR,
                               f"Не удалось подтвердить аккаунт {label}. Попробуйте ещё раз.")
     return return_to_flow(request, provider, intent, messages.SUCCESS, f"Аккаунт {label} подключён. Данные обновлены.")

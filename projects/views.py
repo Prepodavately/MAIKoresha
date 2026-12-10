@@ -216,6 +216,6 @@ def telegram_draft(request, member, opening_id):
         skills = ", ".join(matches)
         offer = f"Могу взять задачи, где пригодятся {skills}." if skills else "Давай обсудим, что я могу сделать для команды?"
         draft = (f"Привет! Хочу поучаствовать в проекте «{project.title}». Меня интересует роль «{opening.role}».\n"
-                 f"{offer}\nВот мой профиль в МАИ Кореша — {profile_url}")
+                 f"{offer}\nВот мой профиль в MAIKoresha — {profile_url}")
         return redirect(project.owner.telegram_url + "?" + urlencode({"text": draft}))
     return redirect("projects:detail", pk=project.pk)

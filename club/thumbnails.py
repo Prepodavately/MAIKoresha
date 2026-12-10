@@ -91,7 +91,7 @@ def download(url, allowed_domains, *, head_only=False, accept=None, timeout=4):
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     check(url)
-    headers = {"User-Agent": "MAI-Koresha/1.0"}
+    headers = {"User-Agent": "MAIKoresha/1.0"}
     if accept:
         headers["Accept"] = accept
     request = Request(url, headers=headers)

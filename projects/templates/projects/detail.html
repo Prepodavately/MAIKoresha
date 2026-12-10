@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{{ project.title }} · МАИ Projects{% endblock %}
+{% block title %}{{ project.title }} · MAIProjects{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'projects.css' %}?v=smooth-motion">
 {% if layout_preview %}<link rel="stylesheet" href="{% static 'project-layout-preview.css' %}">{% endif %}{% endblock %}
 {% block body_class %}projects-page{% if layout_preview %} project-layout-preview{% endif %}{% endblock %}

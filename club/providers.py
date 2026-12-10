@@ -1,9 +1,14 @@
 """Read profile data after the member authorizes the provider. Tokens stay in memory."""
 import base64
+import gzip
+import io
 import json
 import re
+import time
+import zlib
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import jwt
 from django.conf import settings
@@ -15,7 +20,15 @@ AUTHORIZE_URLS = {
     "telegram": "https://oauth.telegram.org/auth",
 }
 TELEGRAM_ISSUER = "https://oauth.telegram.org"
-telegram_keys = jwt.PyJWKClient(TELEGRAM_ISSUER + "/.well-known/jwks.json", timeout=8)
+MAX_JSON_BYTES = 1024 * 1024
+
+
+class NoProviderRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+open_provider_request = build_opener(NoProviderRedirects()).open
 
 
 def configured(provider):
@@ -23,14 +36,46 @@ def configured(provider):
     return bool(getattr(settings, prefix + "_CLIENT_ID") and getattr(settings, prefix + "_CLIENT_SECRET"))
 
 
-def read_json(url, *, form=None, headers=None):
+def read_json(url, *, form=None, headers=None, timeout=10):
     data = urlencode(form).encode() if form is not None else None
-    request = Request(url, data=data, headers={"Accept": "application/json", "User-Agent": "MAI-Koresha", **(headers or {})})
-    with urlopen(request, timeout=10) as response:
-        body = json.load(response)
+    request = Request(url, data=data, headers={"Accept": "application/json", "User-Agent": "MAIKoresha", **(headers or {})})
+    with open_provider_request(request, timeout=timeout) as response:
+        raw = response.read(MAX_JSON_BYTES + 1)
+    if len(raw) > MAX_JSON_BYTES:
+        raise ValueError("Provider response is too large")
+    if raw.startswith(b"\x1f\x8b"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw = stream.read(MAX_JSON_BYTES + 1)
+        except (OSError, EOFError, zlib.error) as error:
+            raise ValueError("Invalid gzip response from provider") from error
+        if len(raw) > MAX_JSON_BYTES:
+            raise ValueError("Provider response is too large")
+    body = json.loads(raw)
     if not isinstance(body, dict):
         raise ValueError("Expected JSON object")
     return body
+
+
+class TelegramSigningKeys(jwt.PyJWKClient):
+    def fetch_data(self):
+        # urllib does not decompress gzip in PyJWT's default JWKS transport.
+        try:
+            data = read_json(self.uri, timeout=self.timeout)
+        except (URLError, TimeoutError, ConnectionError) as error:
+            if isinstance(error, HTTPError):
+                error.close()
+                if error.code not in (502, 503, 504):
+                    raise
+            # Only the public key lookup is replayable. The login code is single-use.
+            data = read_json(self.uri, timeout=self.timeout)
+        if self.jwk_set_cache is not None:
+            self.jwk_set_cache.put(data)
+        self._last_successful_fetch = time.monotonic()
+        return data
+
+
+telegram_keys = TelegramSigningKeys(TELEGRAM_ISSUER + "/.well-known/jwks.json", timeout=8)
 
 
 def text_value(value, limit=200):

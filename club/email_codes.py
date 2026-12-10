@@ -45,12 +45,12 @@ def delivery_code(challenge):
 
 def send_code(challenge):
     if challenge.purpose == PASSWORD_NOTICE:
-        subject = "Мои кореша — пароль изменён"
+        subject = "MAIKoresha — пароль изменён"
         body = "Пароль вашего аккаунта изменён. Если это сделали не вы, восстановите доступ через страницу входа."
     else:
         action = {"login": "входа в клуб", "reset": "восстановления пароля",
                   "reauth": "смены личной почты"}.get(challenge.purpose, "привязки личной почты")
-        subject = f"Мои кореша — код для {action}"
+        subject = f"MAIKoresha — код для {action}"
         body = (f"Ваш код для {action}: {delivery_code(challenge)}\nОн действует 10 минут с момента запроса. "
                 "Введите его в том же браузере.")
     if not send_mail(

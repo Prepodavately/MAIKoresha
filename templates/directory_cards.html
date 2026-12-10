@@ -6,7 +6,7 @@
   {% if profile.desired_role or result.months %}<p class="card-experience">{% if profile.desired_role %}Желаемая роль · {{ profile.desired_role }}{% endif %}{% if result.months %}{% if profile.desired_role %} · {% endif %}Опыт {{ result.months }} мес.{% endif %}</p>{% endif %}
   <div class="tags">{% for skill in profile.skills.all %}<span>{{ skill.name }}</span>{% endfor %}</div>
   {% if profile.in_project %}<span class="team-badge">В команде проекта</span>{% endif %}
-  {% if profile.preview_projects %}<details class="project-peek"><summary>МАИ Projects · {{ profile.preview_projects|length }}</summary>
+  {% if profile.preview_projects %}<details class="project-peek"><summary>MAIProjects · {{ profile.preview_projects|length }}</summary>
   {% for project in profile.preview_projects %}{% include "projects/compact_card.html" %}{% endfor %}</details>{% endif %}
 </article>{% endwith %}
 {% empty %}<div class="empty"><h3>Пока никого не нашли</h3><p>Снимите одно из условий поиска или сбросьте фильтры.</p><a class="button outline" href="{% url 'directory' %}?search=1">Сбросить фильтры</a></div>

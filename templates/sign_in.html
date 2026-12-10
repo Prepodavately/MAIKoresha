@@ -1,11 +1,11 @@
 {% extends "auth_layout.html" %}
 {% load static %}
-{% block title %}Вход · Мои кореша{% endblock %}
+{% block title %}Вход · MAIKoresha{% endblock %}
 {% block body_class %}login-entry{% endblock %}
 {% block masthead %}{% endblock %}
 {% block auth_head %}<script defer src="{% static 'sign-in.js' %}?v=password-or-code"></script>{% endblock %}
 {% block auth_header %}
-  <img class="login-logo" src="{% static 'koresha-logo.svg' %}" width="782" height="209" alt="Мои кореша">
+  {% include "login_wordmark.svg" %}
   <h1>Вход</h1>
 {% endblock %}
 {% block auth_content %}

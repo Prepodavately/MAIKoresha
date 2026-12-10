@@ -393,7 +393,7 @@ class GitHubTests(TestCase):
         self.assertRedirects(self.callback(self.start()), reverse("edit_profile") + "?section=settings#service-github")
         self.assertEqual(LinkedAccount.objects.get().member, other)
 
-    @patch("club.providers.urlopen")
+    @patch("club.providers.open_provider_request")
     def test_exchange_matches_pkce_and_uses_authenticated_github_identity(self, http):
         result = self.client.post(reverse("github_connect"))
         params = parse_qs(urlsplit(result.url).query)

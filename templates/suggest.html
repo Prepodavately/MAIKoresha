@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Предложить навык · Мои кореша{% endblock %}
+{% block title %}Предложить навык · MAIKoresha{% endblock %}
 {% block content %}<a class="crumb" href="{% url 'find_people' %}">Вернуться к поиску</a>
 <div class="editor"><header><h1>Предложить навык</h1><p>После одобрения администратором навык появится в профилях и в поиске.</p></header>
 <form class="edit-form" method="post">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}<div class="field">{{ field.label_tag }}{% if not field.field.required %}<small>необязательно</small>{% endif %}{{ field }}{{ field.errors }}</div>{% endfor %}

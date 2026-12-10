@@ -1,6 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
-{% block head %}<link rel="stylesheet" href="{% static 'registration.css' %}">{% block auth_head %}{% endblock %}{% endblock %}
+{% block head %}{% block auth_head %}{% endblock %}{% endblock %}
 {% block content %}
 <section class="editor auth-page">
   <header>{% block auth_header %}{% endblock %}</header>

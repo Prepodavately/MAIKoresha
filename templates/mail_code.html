@@ -1,5 +1,5 @@
 {% extends "auth_layout.html" %}
-{% block title %}Введите код из письма · Мои кореша{% endblock %}
+{% block title %}Введите код из письма · MAIKoresha{% endblock %}
 {% block auth_header %}
 <h1>{% if reauth_target %}Подтвердите смену почты{% elif backup %}Подтвердите личную почту{% else %}Введите код из письма{% endif %}</h1>
 {% if reauth_target %}<p>После подтверждения мы отправим второй код на новый адрес <strong>{{ reauth_target }}</strong>.</p>{% endif %}

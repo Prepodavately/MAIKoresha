@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ profile.name }} · Мои кореша{% endblock %}
+{% block title %}{{ profile.name }} · MAIKoresha{% endblock %}
 {% block content %}
 <a class="crumb" href="{% url 'directory' %}">Каталог участников</a>
 <section class="person-head"><div class="identity"><div class="avatar big" aria-hidden="true">{% include "avatar_contents.html" with photo=profile.member.profile_photo_url %}</div><div><p class="kicker">{{ profile.study_group }}</p>
