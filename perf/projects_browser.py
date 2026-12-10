@@ -5,6 +5,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.test import Client
 from django.urls import reverse
 from playwright.sync_api import expect, sync_playwright
 
@@ -14,6 +15,39 @@ from projects.models import TeamOpening
 
 class StorefrontBrowserTests(StaticLiveServerTestCase):
     available_apps = [app.name for app in apps.get_app_configs()]
+
+    def test_project_controls_and_direct_urls_for_each_role(self):
+        people = {}
+        cookies = {}
+        for role in ("owner", "teammate", "reader", "suspended", "candidate"):
+            user = get_user_model().objects.create_user(role)
+            member = Membership.objects.create(user=user, is_active=role != "suspended")
+            people[role] = Profile.objects.create(member=member, name=role, study_group="М8О-103БВ-26")
+            client = Client()
+            client.force_login(user)
+            cookie = client.cookies[settings.SESSION_COOKIE_NAME]
+            cookies[role] = {"name": cookie.key, "value": cookie.value, "url": self.live_server_url}
+        project = Project.objects.create(owner=people["owner"], title="Доступ к проекту")
+        Contribution.objects.create(profile=people["teammate"], project=project, text="Сборка")
+        detail = self.live_server_url + reverse("projects:detail", args=[project.pk])
+        editor = self.live_server_url + reverse("projects:edit", args=[project.pk])
+        with sync_playwright() as pw, pw.chromium.launch(channel=os.getenv("PERF_BROWSER_CHANNEL") or None) as browser:
+            for role in ("teammate", "reader", "suspended", "owner"):
+                with self.subTest(role=role), browser.new_context(viewport={"width": 390, "height": 844}) as ctx:
+                    ctx.add_cookies([cookies[role]])
+                    page = ctx.new_page()
+                    self.assertEqual(page.goto(detail).status, 403 if role == "suspended" else 200)
+                    edit_link = page.get_by_role("link", name="Редактировать", exact=True)
+                    expect(edit_link).to_have_count(int(role in ("owner", "teammate")))
+                    expect(page.locator("#project-team")).to_have_count(int(role == "owner"))
+                    self.assertEqual(page.goto(editor).status, {"suspended": 403, "reader": 404}.get(role, 200))
+                    expect(page.locator("#opening-rows")).to_have_count(int(role == "owner"))
+                    if role == "owner":
+                        page.goto(detail)
+                        page.locator("#project-team summary").click()
+                        page.locator("#project-team select").select_option(str(people["candidate"].pk))
+                        page.get_by_role("button", name="Добавить в команду").click()
+                        expect(page.locator(".project-credit").filter(has_text="candidate")).to_be_visible()
 
     def test_mobile_and_desktop_navigation(self):
         user = get_user_model().objects.create_user("editor")
