@@ -1,4 +1,4 @@
-"""Exercise registration, profile, avatar and project forms in mobile Chromium on loopback."""
+"""Exercise member login, profile, avatar and project forms in mobile Chromium on loopback."""
 import argparse
 import json
 import os
@@ -29,7 +29,7 @@ from django.db import connections
 from django.test import override_settings
 from playwright.sync_api import sync_playwright
 
-from club.models import CachedThumbnail, EmailCode
+from club.models import CachedThumbnail, EmailCode, Membership, Profile, VerifiedEmail
 from fixture import image_bytes
 from projects.covers import cover_version
 
@@ -82,10 +82,21 @@ def visit(browser, base, data, cpu):
           return performance.timeOrigin + performance.now() - Number(sessionStorage.getItem('save-submit'));
         }"""))
 
+    def create_member():
+        try:
+            user = get_user_model().objects.create_user(username=token, email=address)
+            member = Membership.objects.create(user=user, is_active=True)
+            VerifiedEmail.objects.create(member=member, kind="mai", address=address)
+            Profile.objects.create(member=member, name="Участник стенда", study_group="М8О-103БВ-26")
+        finally:
+            connections.close_all()
+
     try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(create_member).result()
         page.goto(base + "/login/")
         page.locator("[name=email]").fill(address)
-        submit("request-to-code-form", "[type=submit]", "[name=code]")
+        submit("request-to-code-form", "[name=use_code]", "[name=code]")
         letter = next(msg for msg in reversed(mail.outbox) if msg.to == [address])
         code = re.search(r"\b\d{6}\b", letter.body)[0]
         page.locator("[name=code]").fill(code)
@@ -100,7 +111,7 @@ def visit(browser, base, data, cpu):
           }
         }""")
         result["new-login-to-first-card"] = round(hit_time.json_value())
-        page.goto(base + "/me/")
+        page.goto(base + "/me/?section=projects")
         page.locator("[name=name]").fill("Проверка форм")
         page.locator("[name=study_group]").fill("М8О-103БВ-26")
         skill_group = page.locator("#profile-skills details").first
@@ -115,9 +126,16 @@ def visit(browser, base, data, cpu):
         page.goto(base + "/projects/new/")
         page.locator("[name=title]").fill("Проект на стенде")
         page.locator("[name=description]").fill("Проверка загрузки проекта")
+        next_step = page.locator("#project-wizard [data-next]")
+        next_step.click()  # stack
+        next_step.click()  # team
         page.locator("[name=contribution]").fill("Разработка")
+        next_step.click()  # links
         page.locator("[name=repository_url]").fill(repository)
-        submit("repository-save-to-project", "button[form=editor-form]", ".project-sheet h1")
+        next_step.click()  # photos
+        next_step.click()  # recruitment
+        next_step.click()  # review
+        submit("repository-save-to-project", "#project-wizard [type=submit]", ".project-sheet h1")
         photo("repository-save-to-cover")
         submit("refresh-to-project", "form[action$='/cover/refresh/'] button", ".project-sheet h1")
         photo("refresh-to-cover")
@@ -125,6 +143,11 @@ def visit(browser, base, data, cpu):
         page.locator("[name=cover_file]").set_input_files(upload)
         submit("cover-upload-to-project", "button[form=editor-form]", ".project-sheet h1")
         photo("cover-upload-to-image")
+        saved = page.locator(".project-sheet > .project-cover img").get_attribute("src")
+        page.reload()
+        image = page.locator(".project-sheet > .project-cover img")
+        assert image.get_attribute("src") == saved
+        assert image.evaluate("async el => {await el.decode(); return el.naturalWidth}") == 640
         assert not errors, errors
     finally:
         context.close()
@@ -166,7 +189,8 @@ if __name__ == "__main__":
         try:
             samples = [visit(browser, f"http://127.0.0.1:{server.server_port}", data, args.cpu)
                        for _ in range(args.repeats)]
-            print(json.dumps({key: statistics.median(row[key] for row in samples) for key in samples[0]}, indent=2))
+            print(json.dumps({"median": {key: statistics.median(row[key] for row in samples) for key in samples[0]},
+                              "samples": samples}, indent=2))
         finally:
             browser.close()
             server.shutdown()

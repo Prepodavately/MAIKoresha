@@ -2,27 +2,28 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
 
-from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.models import Session
 from django.db import connections
-from django.test import Client, TransactionTestCase, skipUnlessDBFeature
+from django.test import Client, SimpleTestCase, skipUnlessDBFeature
 from django.urls import reverse
 
 from club.models import Membership, Profile, Project
 
 
-class ParallelSubmissionTests(TransactionTestCase):
-    # Include the FK-linked legacy archive when Django flushes the test database.
-    available_apps = [app.name for app in apps.get_app_configs()]
+class ParallelSubmissionTests(SimpleTestCase):
+    databases = {"default"}
 
     @skipUnlessDBFeature("has_select_for_update")
     def test_two_sessions_retry_one_form(self):
         user = get_user_model().objects.create_user("parallel-author")
+        self.addCleanup(user.delete)
         author = Profile.objects.create(member=Membership.objects.create(user=user, is_active=True), name="Автор")
         data = {"submission_id": str(uuid4()), "title": "Семинар", "description": "Конспекты", "contribution": "Вёрстка"}
         clients = [Client(), Client()]
         for client in clients:
             client.force_login(user)
+            self.addCleanup(Session.objects.filter(session_key=client.session.session_key).delete)
         ready = Barrier(2)
 
         def submit(client):

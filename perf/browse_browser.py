@@ -56,6 +56,38 @@ def round_trip(browser, origin, cookie):
             page.locator(link).first.tap()
             results[name] = page.wait_for_function("window.switchResult").json_value()
             assert page.evaluate("new URL(location.href).searchParams.get('group')") == group
+        summary = page.locator("#directory-results .project-peek summary").first
+        summary.evaluate("""el => el.addEventListener('click', () => {
+            const start = performance.now(), details = el.closest('details');
+            function frame() {
+                if (!details.open || !details.querySelector('.compact-project')) return requestAnimationFrame(frame);
+                window.previewTime = performance.now() - start;
+            }
+            requestAnimationFrame(frame);
+        }, {once: true})""")
+        summary.tap()
+        page.wait_for_function("window.previewTime !== undefined")
+        results["preview_ms"] = page.evaluate("window.previewTime")
+        page.goto(origin)
+        page.locator(".map-star.self").wait_for()
+        page.locator("#club-search").evaluate("""el => el.addEventListener('click', () => {
+            performance.clearResourceTimings();
+            const start = performance.now();
+            function frame() {
+                const list = document.querySelector('#catalog-results');
+                if (!list.querySelector('.result-count') || list.hasAttribute('aria-busy')) return requestAnimationFrame(frame);
+                const batches = performance.getEntriesByType('resource').filter(entry => {
+                    const url = new URL(entry.name);
+                    return url.pathname === '/' && url.searchParams.has('batch');
+                });
+                window.listCost = {ms: performance.now() - start, requests: batches.length,
+                    bytes: batches.reduce((n, entry) => n + entry.encodedBodySize, 0),
+                    rows: list.querySelectorAll('li[data-person]').length};
+            }
+            requestAnimationFrame(frame);
+        }, {once: true, capture: true})""")
+        page.locator("#club-search").tap()
+        results["unfiltered_list"] = page.wait_for_function("window.listCost").json_value()
         assert not errors, errors
         return results
 

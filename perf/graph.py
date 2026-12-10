@@ -28,12 +28,15 @@ from club.models import Contribution, Membership, Profile, Project
 @transaction.atomic
 def seed(depth=3, label="perf-graph"):
     # 1 → 3 → 3 → 3 → mediator → target. Every adjacent pair shares a project.
-    # Leave groups empty so the path counts are independent of the surrounding roster.
+    # One private fixture group lets the origin open the map without adding group edges.
     people = []
     for i in range(3 * depth + 3):
         user, _ = get_user_model().objects.get_or_create(username=f"{label}-{i}")
         member, _ = Membership.objects.get_or_create(user=user, defaults={"is_active": True})
         person, _ = Profile.objects.get_or_create(member=member, defaults={"name": f"Граф {i:02}"})
+        if i == 0 and label == "perf-graph" and not person.study_group:
+            person.study_group = "М99О-599БВ-26"
+            person.save(update_fields=["study_group"])
         people.append(person)
     layers = [[0]] + [range(3 * i + 1, 3 * i + 4) for i in range(depth)] + [[len(people) - 2], [len(people) - 1]]
     for previous, following in zip(layers, layers[1:]):
