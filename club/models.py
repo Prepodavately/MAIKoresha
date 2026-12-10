@@ -286,6 +286,7 @@ class Profile(models.Model):
 
 class Project(models.Model):
     owner = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="owned_projects")
+    submission_id = models.UUIDField(null=True, editable=False)
     title = models.CharField("Название проекта", max_length=140)
     description = models.TextField("Что получилось", max_length=1200)
     technologies = models.ManyToManyField(Skill, verbose_name="Стек проекта", related_name="projects_using", blank=True)
@@ -317,6 +318,10 @@ class Project(models.Model):
     class Meta:
         verbose_name = "проект"
         verbose_name_plural = "проекты"
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "submission_id"], condition=models.Q(submission_id__isnull=False),
+                                    name="one_project_per_submission"),
+        ]
 
     def __str__(self):
         return self.title

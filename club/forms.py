@@ -1,5 +1,6 @@
 import re
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from django import forms
 from django.utils import timezone
@@ -228,4 +229,5 @@ class ProjectForm(forms.ModelForm):
 
 
 class ProjectCreationForm(ProjectForm):
+    submission_id = forms.UUIDField(required=False, initial=uuid4, widget=forms.HiddenInput)
     owner_role = forms.CharField(label="Моя роль", max_length=100, required=False)

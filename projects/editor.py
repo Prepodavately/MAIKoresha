@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from club.forms import ProjectCreationForm, ProjectForm
-from club.models import Contribution, Profile
+from club.models import Contribution, Profile, Project
 from club.thumbnails import digest
 from club.views import member_only
 from .covers import request_repository_cover
@@ -35,6 +35,14 @@ def save_project(form, profile, openings, contributors, previous_repository):
     credit = {"text": data["contribution"]}
     is_owner = project.pk is None or project.owner_id == profile.pk
     if project.pk is None:
+        # A retry returns the entire committed team and roles. Older forms have no ID.
+        if submission_id := data.get("submission_id"):
+            get_object_or_404(Profile.objects.select_for_update(of=("self",)), pk=profile.pk,
+                              member__is_active=True, member__user__is_active=True)
+            existing = Project.objects.filter(owner=profile, submission_id=submission_id).first()
+            if existing is not None:
+                return existing
+            project.submission_id = submission_id
         project.owner = profile
         project.save()
         credit["role"] = data["owner_role"]

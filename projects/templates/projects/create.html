@@ -19,6 +19,7 @@
   </div>
   <form method="post" enctype="multipart/form-data" id="project-wizard" class="edit-form">
     {% csrf_token %}
+    {{ form.submission_id }}{{ form.submission_id.errors }}
     {{ form.non_field_errors }}
     {% if request.FILES %}<p class="wizard-upload-note" role="status">После проверки формы нужно заново выбрать фотографии, которые вы хотите загрузить.</p>{% endif %}
     <section class="wizard-step" data-step="basics">

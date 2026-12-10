@@ -24,6 +24,29 @@ class ProjectsTests(TestCase):
         self.peer = Profile.objects.create(member=Membership.objects.create(user=self.reader, is_active=True), name="Коллега", study_group="М8О-102БВ-26")
         self.client.force_login(self.author)
 
+    def test_creation_retry_keeps_one_project_and_one_team(self):
+        create = reverse("projects:new")
+        key = self.client.get(create).context["form"]["submission_id"].value()
+        data = {"submission_id": str(key), "title": "Семинар", "description": "Конспекты",
+                "contribution": "Вёрстка", "contributors-TOTAL_FORMS": 1, "contributors-INITIAL_FORMS": 0,
+                "contributors-0-profile": self.peer.pk, "contributors-0-role": "Редактор",
+                "contributors-0-text": "Вычитка", "openings-TOTAL_FORMS": 1, "openings-INITIAL_FORMS": 0,
+                "openings-0-role": "Дизайнер"}
+        with patch("projects.editor.save_images", side_effect=RuntimeError("test transaction")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(create, data)
+        self.assertFalse(Project.objects.exists())
+        first = self.client.post(create, data)
+        project = Project.objects.get(owner=self.owner)
+        self.assertRedirects(first, reverse("projects:detail", args=[project.pk]))
+        self.assertRedirects(self.client.post(create, data), first.url)
+        self.assertEqual(Project.objects.count(), 1)
+        self.assertEqual(project.contributions.count(), 2)
+        self.assertEqual(project.openings.count(), 1)
+        self.client.force_login(self.reader)
+        self.client.post(reverse("add_project"), {**data, "contributors-TOTAL_FORMS": 0})
+        self.assertEqual(Project.objects.filter(owner=self.peer).count(), 1)
+
     def test_storefront_collections_keep_legacy_projects_in_catalog(self):
         recent = Project.objects.create(owner=self.owner, title="Новая карта", description="Описание новой карты")
         old = Project.objects.create(owner=self.owner, title="Старая карта", created_at=timezone.now() - timedelta(days=8))
