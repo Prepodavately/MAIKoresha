@@ -178,7 +178,19 @@ class ConnectionTests(TestCase):
         self.assertIn("Привязать Telegram", row)
         self.assertFalse(self.member.linked_accounts.exists())
         self.assertIn("error=TimeoutError", logs.output[0])
+        self.assertIn("stage=token", logs.output[0])
         self.assertNotIn("private", logs.output[0])
+
+    @override_settings(ALLOWED_HOSTS=["testserver", "alias.example"])
+    def test_callback_uses_the_same_origin_as_authorization(self):
+        params = self.start("telegram")
+        query = {"state": params["state"], "code": "fixture"}
+        with patch.object(providers, "telegram_identity") as exchange:
+            response = self.client.get(reverse("telegram_callback"), query, HTTP_HOST="alias.example")
+            self.assertEqual(response.status_code, 302)
+            exchange.assert_not_called()
+        self.telegram(params=params)
+        self.assertTrue(self.member.linked_accounts.exists())
 
     def test_imported_profile_combines_sources_and_updates_after_disconnect(self):
         self.member.linked_accounts.create(provider="telegram", external_id="11", details={

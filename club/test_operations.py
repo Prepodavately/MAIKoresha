@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import runpy
@@ -24,6 +25,14 @@ from .galaxies import BATCH
 
 
 class ProductionMailSettingsTests(SimpleTestCase):
+    def test_server_log_omits_query_values(self):
+        logger = logging.getLogger("django.server")
+        with self.assertLogs(logger) as logged:
+            logger.info('"%s" %s %s', "GET /account/github/callback/?code=fixture&state=private HTTP/1.1", "302", "0")
+        self.assertIn("GET /account/github/callback/ HTTP/1.1", logged.output[0])
+        self.assertNotIn("fixture", logged.output[0])
+        self.assertNotIn("private", logged.output[0])
+
     def test_synchronous_delivery_is_rejected(self):
         config = Path(__file__).resolve().parents[1] / "config" / "settings.py"
         environ = {"DJANGO_ENV": "production", "DJANGO_SECRET_KEY": "settings-test-only",

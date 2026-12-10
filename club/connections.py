@@ -97,7 +97,8 @@ def callback(request, provider):
     elif intent == "settings" and request.user.is_authenticated:
         member = Membership.objects.filter(user=request.user, is_active=True).first()
     valid_actor = (intent == "login" and not request.user.is_authenticated) or (member and member.pk == flow.get("member"))
-    if (not valid_actor or not flow or not 0 <= time.time() - flow.get("started", 0) <= 600
+    if (not valid_actor or not flow or request.build_absolute_uri(request.path) != flow.get("callback")
+            or not 0 <= time.time() - flow.get("started", 0) <= 600
             or not constant_time_compare(flow["state"], request.GET.get("state", ""))):
         return return_to_flow(request, provider, intent, messages.ERROR,
                               "Не удалось подтвердить запрос. Начните авторизацию ещё раз в том же браузере.")
@@ -137,8 +138,9 @@ def callback(request, provider):
         return return_to_flow(request, provider, intent, messages.ERROR, f"Этот аккаунт {label} уже привязан к другому участнику.")
     except (OSError, HTTPException, ValueError, KeyError, TypeError, jwt.PyJWTError) as error:
         # Exception messages and URLs can contain provider credentials or personal data.
-        logger.warning("OAuth callback failed provider=%s intent=%s error=%s status=%s",
-                       provider, intent, type(error).__name__, getattr(error, "code", None))
+        logger.warning("OAuth callback failed provider=%s intent=%s stage=%s error=%s status=%s",
+                       provider, intent, getattr(error, "stage", "identity"),
+                       getattr(error, "category", type(error).__name__), getattr(error, "status", None))
         if provider == "telegram" and intent == "login":
             return return_to_flow(request, provider, intent, messages.ERROR,
                                   "Не удалось подтвердить вход через Telegram. Начните вход ещё раз или войдите по почте. "

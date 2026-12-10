@@ -6,6 +6,8 @@ import json
 import re
 import time
 import zlib
+from contextlib import contextmanager
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -21,6 +23,22 @@ AUTHORIZE_URLS = {
 }
 TELEGRAM_ISSUER = "https://oauth.telegram.org"
 MAX_JSON_BYTES = 1024 * 1024
+
+
+class ProviderFailure(ValueError):
+    def __init__(self, stage, error):
+        self.stage = stage
+        self.category = type(error).__name__
+        self.status = getattr(error, "code", None)
+        super().__init__(stage)
+
+
+@contextmanager
+def provider_step(stage):
+    try:
+        yield
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, jwt.PyJWTError) as error:
+        raise ProviderFailure(stage, error) from None
 
 
 class NoProviderRedirects(HTTPRedirectHandler):
@@ -101,12 +119,14 @@ def identity(external_id, *, username="", url="", **details):
 
 
 def github_identity(exchange, flow):
-    token = read_json("https://github.com/login/oauth/access_token", form={
-        **exchange, "client_secret": settings.GITHUB_CLIENT_SECRET,
-    })["access_token"]
-    info = read_json("https://api.github.com/user", headers={
-        "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-    })
+    with provider_step("token"):
+        token = read_json("https://github.com/login/oauth/access_token", form={
+            **exchange, "client_secret": settings.GITHUB_CLIENT_SECRET,
+        })["access_token"]
+    with provider_step("profile"):
+        info = read_json("https://api.github.com/user", headers={
+            "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+        })
     login = info["login"]
     if type(info["id"]) is not int or info["id"] <= 0 or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}", login):
         raise ValueError("Invalid GitHub identity")
@@ -118,14 +138,17 @@ def github_identity(exchange, flow):
 
 def telegram_identity(exchange, flow):
     credentials = f"{settings.TELEGRAM_CLIENT_ID}:{settings.TELEGRAM_CLIENT_SECRET}".encode()
-    tokens = read_json(TELEGRAM_ISSUER + "/token", form=exchange, headers={
-        "Authorization": "Basic " + base64.b64encode(credentials).decode(),
-    })
-    token = tokens["id_token"]
-    key = telegram_keys.get_signing_key_from_jwt(token)
-    info = jwt.decode(token, key.key, algorithms=["RS256"], issuer=TELEGRAM_ISSUER,
-                      audience=settings.TELEGRAM_CLIENT_ID,
-                      options={"require": ["sub", "iat", "exp", "aud", "iss"], "strict_aud": True})
+    with provider_step("token"):
+        tokens = read_json(TELEGRAM_ISSUER + "/token", form=exchange, headers={
+            "Authorization": "Basic " + base64.b64encode(credentials).decode(),
+        })
+        token = tokens["id_token"]
+    with provider_step("signing_key"):
+        key = telegram_keys.get_signing_key_from_jwt(token)
+    with provider_step("claims"):
+        info = jwt.decode(token, key.key, algorithms=["RS256"], issuer=TELEGRAM_ISSUER,
+                          audience=settings.TELEGRAM_CLIENT_ID,
+                          options={"require": ["sub", "iat", "exp", "aud", "iss"], "strict_aud": True})
     # Requests started before the switch to Telegram's documented code flow sent a nonce.
     if "nonce" in flow and not constant_time_compare(info.get("nonce", ""), flow["nonce"]):
         raise ValueError("Invalid Telegram nonce")

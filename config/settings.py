@@ -132,7 +132,9 @@ LOGGING = {
     "version": 1, "disable_existing_loggers": False,
     "formatters": {"standard": {"format": "{asctime} {levelname} {name} {message}", "style": "{"}},
     "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "standard"}},
+    "filters": {"path_only": {"()": "config.logging.RequestPathFilter"}},
     "loggers": {
+        "django.server": {"handlers": ["stderr"], "filters": ["path_only"], "level": "INFO", "propagate": False},
         "django": {"handlers": ["stderr"], "level": "INFO", "propagate": False},
         "club": {"handlers": ["stderr"], "level": "INFO", "propagate": False},
     },
