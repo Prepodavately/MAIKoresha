@@ -18,7 +18,7 @@ from .accounts import CodeForm, EmailForm, begin, client_source, start_login_cod
 from .email_codes import LIFETIME, CodeError, checked_challenge, fingerprint, institution_email, notify_password_change
 from .models import EmailCode, Membership, PasswordLoginAttempt, VerifiedEmail
 from .signin import enter_account, pending_member, registration_page
-from .views import member_only
+from .access import member_only
 
 
 THROTTLED = "Слишком много попыток входа. Попробуйте через 10 минут."

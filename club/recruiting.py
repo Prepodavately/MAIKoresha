@@ -16,7 +16,7 @@ from .companies import directory, normalized
 from .forms import JobForm
 from .models import Profile, Skill, SkillSuggestion, WorkExperience
 from .search import public_jobs, published_profiles, search_context
-from .views import member_only
+from .access import member_only
 
 
 def skill_key(name):

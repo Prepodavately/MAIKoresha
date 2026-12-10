@@ -10,15 +10,17 @@ class MemberChoice(forms.ModelChoiceField):
         return f"{obj.name} · {obj.study_group}" if obj.study_group else obj.name
 
 
+def team_candidates(owner_id):
+    return Profile.objects.active().exclude(pk=owner_id).only("pk", "name", "study_group")
+
+
 class TeamMemberForm(forms.Form):
     profile = MemberChoice(label="Участник", queryset=Profile.objects.none())
     role = forms.CharField(label="Роль в команде", max_length=100, required=False)
 
     def __init__(self, project, *args):
         super().__init__(*args)
-        self.fields["profile"].queryset = Profile.objects.filter(
-            member__is_active=True, member__user__is_active=True,
-        ).exclude(pk=project.owner_id).only("pk", "name", "study_group")
+        self.fields["profile"].queryset = team_candidates(project.owner_id)
 
 
 class ProjectContributorForm(forms.Form):
@@ -29,9 +31,7 @@ class ProjectContributorForm(forms.Form):
 
     def __init__(self, *args, owner, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["profile"].queryset = Profile.objects.filter(
-            member__is_active=True, member__user__is_active=True,
-        ).exclude(pk=owner.pk).only("pk", "name", "study_group").order_by("name", "pk")
+        self.fields["profile"].queryset = team_candidates(owner.pk)
 
 
 class ProjectContributorForms(forms.BaseFormSet):

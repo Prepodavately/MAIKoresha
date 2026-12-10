@@ -1,7 +1,4 @@
-from functools import partial, wraps
-
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
@@ -11,7 +8,6 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.html import json_script
-from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
@@ -19,29 +15,15 @@ from projects.models import TeamOpening
 from projects.recruitment import attach_project_cards, published_projects
 
 from . import galaxies
+from .access import member_only
 from .demo_portfolio import GRADUATE, example_origin
 from .forms import JobForm, ProfileCompletionForm, ProfileForm
 from .signin import profile_complete
 from .imported_profile import aggregate_fields
 from .map_connections import MAX_DISTANCE, PAGE_SIZE, connection_options, find_connections, path_page
-from .models import LinkedAccount, Membership, Profile, UploadedAvatar
+from .models import LinkedAccount, Profile, UploadedAvatar
 from .providers import configured
 from .search import people_params, published_profiles, search_context, with_careers, work_conditions
-from .thumbnails import image_errors_uncached
-
-
-def member_only(view=None, *, image=False):
-    if view is None:
-        return partial(member_only, image=image)
-    @login_required
-    @wraps(view)
-    def guarded(request, *args, **kwargs):
-        member = Membership.objects.filter(user=request.user, is_active=True).first()
-        if member is None:
-            return render(request, "entrance.html", {"denied": True}, status=403)
-        request.club_member = member
-        return view(request, member, *args, **kwargs)
-    return image_errors_uncached(guarded) if image else never_cache(guarded)
 
 
 def people_view_context(request, member, view, open_search=False, *, include_matches=True):

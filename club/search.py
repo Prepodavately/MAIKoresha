@@ -74,16 +74,14 @@ def with_careers(people, conditions=None):
     )).prefetch_related(Prefetch("jobs", queryset=jobs, to_attr="public_jobs"))
 
 
+def profile_relations():
+    links = LinkedAccount.objects.only("member_id", "provider", "url").annotate(photo_value=KT("details__photo"))
+    return "skills", Prefetch("member__linked_accounts", queryset=links)
+
+
 def published_profiles(*, include_credits=True):
     credits = Contribution.objects.filter(project__owner__member__is_active=True, project__owner__member__user__is_active=True)
-    people = Profile.objects.filter(member__is_active=True, member__user__is_active=True).annotate(
-        in_project=Exists(Project.objects.filter(owner_id=OuterRef("pk"))) | Exists(credits.filter(profile_id=OuterRef("pk"))),
-    ).select_related("member").prefetch_related(
-        Prefetch("member__linked_accounts", queryset=LinkedAccount.objects.only("member_id", "provider", "url").annotate(
-            photo_value=KT("details__photo"),
-        )),
-        "skills",
-    )
+    people = Profile.objects.active().select_related("member").prefetch_related(*profile_relations())
     if include_credits:
         people = people.prefetch_related(Prefetch("contributions", queryset=credits))
     return people

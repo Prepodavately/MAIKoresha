@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from club.forms import ProjectCreationForm, ProjectForm
 from club.models import Contribution, Profile, Project
 from club.thumbnails import digest
-from club.views import member_only
+from club.access import member_only
 from .covers import request_repository_cover
 from .forms import OpeningFormSet, ProjectContributorFormSet, ProjectOpeningFormSet
 from .models import ProjectCover, ProjectDetailImage, ProjectSpotlight

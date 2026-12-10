@@ -18,8 +18,7 @@ def example_origin(params):
     if not (settings.DEMO_MODE and params.get("example") == "savva-maxim"
             and params.get("lens") == "connections" and params.get("mode") == "to"):
         return None
-    pair = dict(Profile.objects.filter(member__user__username__in=(STUDENT, GRADUATE),
-                                       member__user__is_active=True, member__is_active=True)
+    pair = dict(Profile.objects.active().filter(member__user__username__in=(STUDENT, GRADUATE))
                 .values_list("member__user__username", "pk"))
     if GRADUATE in pair and str(pair[GRADUATE]) == params.get("person"):
         return pair.get(STUDENT)

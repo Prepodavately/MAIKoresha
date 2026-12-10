@@ -4,14 +4,14 @@ from math import ceil, cos, sin, sqrt, hypot
 from random import Random
 
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import CharField, Count, Exists, Func, OuterRef, Prefetch, Q, prefetch_related_objects
-from django.db.models.fields.json import KT
+from django.db.models import CharField, Count, Exists, Func, OuterRef, Q, prefetch_related_objects
 from django.urls import reverse
 
 from projects.models import TeamOpening
 from projects.recruitment import published_projects
 from .groups import cohort, legacy_map_label, parse_group
-from .models import LinkedAccount, Profile
+from .models import Profile
+from .search import profile_relations
 
 BATCH = 18
 
@@ -23,16 +23,11 @@ class MapJSONEncoder(DjangoJSONEncoder):
         super().__init__(*args, **kwargs)
 
 
-def star_relations():
-    return ("skills", Prefetch("member__linked_accounts", queryset=LinkedAccount.objects.only(
-        "member_id", "provider", "url").annotate(photo_value=KT("details__photo"))))
-
-
 def map_profiles():
-    return Profile.objects.filter(member__is_active=True, member__user__is_active=True).alias(
+    return Profile.objects.active().alias(
         cohort_id=Func("study_group", "study_year", "is_graduate", "graduation_year",
                        function="club_map_cohort", output_field=CharField())
-    ).select_related("member").prefetch_related(*star_relations())
+    ).select_related("member").prefetch_related(*profile_relations())
 
 
 def region(profile):
@@ -134,14 +129,14 @@ def topology():
 
 
 def first_sky(member):
-    own = map_profiles().prefetch_related(None).filter(member=member).first()
+    own = getattr(member, "profile", None)
     area = region(own) if own else ""
     first = {"people": [], "after": None}
     nearest = area if own and area.partition(":")[2] else None
     if nearest:
         first = page(cohort_profiles(nearest), member)
     if own and all(p["id"] != own.pk for p in first["people"]):
-        prefetch_related_objects([own], *star_relations())
+        prefetch_related_objects([own], *profile_relations())
         first["people"].insert(0, star(own, member))
     return {**first, "nearest": nearest, "galaxies": topology()}
 

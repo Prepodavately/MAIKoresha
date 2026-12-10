@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 from . import providers
 from .models import EmailCode, LinkedAccount, Membership
 from .signin import cancel_registration_password, enter_account, pending_member, registration_page
-from .views import member_only
+from .access import member_only
 
 
 logger = logging.getLogger(__name__)

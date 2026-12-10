@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from club.demo_portfolio import ARCHIVE, COURSE, GRADUATE
 from club.models import Contribution, Membership, Profile, Project
 from club.thumbnails import digest, private_webp
-from club.views import member_only
+from club.access import member_only
 from .covers import attach_cached_covers, cover_version, repository_thumbnail, repository_url, request_repository_cover
 from .forms import TeamMemberForm
 from .models import ProjectCover, ProjectDetailImage, ProjectSpotlight, TeamOpening

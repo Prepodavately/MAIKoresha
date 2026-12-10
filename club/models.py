@@ -204,7 +204,13 @@ class Skill(models.Model):
         return self.name
 
 
+class ProfileQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(member__is_active=True, member__user__is_active=True)
+
+
 class Profile(models.Model):
+    objects = ProfileQuerySet.as_manager()
     SEEKING = [("internship", "Ищу стажировку"), ("job", "Ищу работу"), ("project", "Ищу команду")]
     member = models.OneToOneField(Membership, on_delete=models.CASCADE)
     name = models.CharField("Имя и фамилия", max_length=100)

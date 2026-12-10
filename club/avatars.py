@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 
 from .models import Membership, UploadedAvatar
 from .thumbnails import cached_thumbnail, digest, download, private_webp, webp
-from .views import member_only
+from .access import member_only
 
 
 def prepare_photo(upload):

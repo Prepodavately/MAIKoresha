@@ -6,7 +6,7 @@ from django.urls import reverse
 from projects.recruitment import published_projects
 from .demo_portfolio import ARCHIVE, COURSE, GRADUATE
 from .search import published_profiles
-from .views import member_only
+from .access import member_only
 
 
 @member_only

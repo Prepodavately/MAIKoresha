@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .email_codes import LIFETIME, CodeError, consume, institution_email, issue
 from .models import EmailCode, Membership
 from .signin import enter_account, pending_member, registration_page
-from .views import member_only
+from .access import member_only
 
 
 class EmailForm(forms.Form):
