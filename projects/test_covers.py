@@ -12,7 +12,6 @@ from PIL import Image
 
 from club.models import CachedThumbnail, Membership, Profile, Project
 from club.thumbnails import digest
-from projects.covers import cover_version
 
 
 class CoverTests(TestCase):

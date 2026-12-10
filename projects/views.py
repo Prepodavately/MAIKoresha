@@ -21,7 +21,7 @@ from club.thumbnails import digest, private_webp
 from club.access import member_only
 from .covers import attach_cached_covers, cover_version, repository_thumbnail, repository_url, request_repository_cover
 from .forms import TeamMemberForm
-from .models import ProjectCover, ProjectDetailImage, ProjectSpotlight, TeamOpening
+from .models import ProjectCover, ProjectSpotlight, TeamOpening
 from .recruitment import member_projects, notice_roles, project_cards, published_projects, recruitment_feed
 from .search import SORT_OPTIONS, gallery_search
 
