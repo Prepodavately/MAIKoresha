@@ -11,7 +11,7 @@ from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
-from .models import EmailCode, MailDelivery, Membership, VerifiedEmail
+from .models import EmailCode, MailDelivery, Membership, RegistrationInvitation, VerifiedEmail
 
 
 LIFETIME = timedelta(minutes=10)
@@ -22,6 +22,17 @@ logger = logging.getLogger(__name__)
 
 class CodeError(Exception):
     pass
+
+
+class InactiveInvitation(CodeError):
+    pass
+
+
+def lock_invitation(invitation_id):
+    invitation = RegistrationInvitation.objects.select_for_update().filter(pk=invitation_id).first()
+    if not invitation or not invitation.active:
+        raise InactiveInvitation()
+    return invitation
 
 
 def institution_email(address):
@@ -48,7 +59,7 @@ def send_code(challenge):
         subject = "MAIKoresha — пароль изменён"
         body = "Пароль вашего аккаунта изменён. Если это сделали не вы, восстановите доступ через страницу входа."
     else:
-        action = {"login": "входа в клуб", "reset": "восстановления пароля",
+        action = {"login": "входа в клуб", "invite": "регистрации по приглашению", "reset": "восстановления пароля",
                   "reauth": "смены личной почты"}.get(challenge.purpose, "привязки личной почты")
         subject = f"MAIKoresha — код для {action}"
         body = (f"Ваш код для {action}: {delivery_code(challenge)}\nОн действует 10 минут с момента запроса. "
@@ -81,7 +92,7 @@ def lock_mail_requests():
             cursor.execute("SELECT pg_advisory_xact_lock(1280198985, 1)")
 
 
-def issue(address, purpose, source, member=None, *, pending_password=""):
+def issue(address, purpose, source, member=None, *, pending_password="", invitation_id=None):
     now = timezone.now()
     source = fingerprint("club.mail.source", source)
     with transaction.atomic():
@@ -90,6 +101,8 @@ def issue(address, purpose, source, member=None, *, pending_password=""):
         ).exists():
             raise CodeError("Способ регистрации уже выбран. Вернитесь к регистрации.")
         lock_mail_requests()
+        if purpose == "invite":
+            lock_invitation(invitation_id)
         EmailCode.objects.filter(created__lt=now - timedelta(days=1)).delete()
         expire_registration_passwords()
         recent = EmailCode.objects.filter(created__gte=now - timedelta(hours=1)).exclude(purpose=PASSWORD_NOTICE)
@@ -101,6 +114,10 @@ def issue(address, purpose, source, member=None, *, pending_password=""):
         if purpose == "login":
             member = identity.member if identity else None
             deliver = (member.is_active and member.user.is_active) if member else institution_email(address)
+        elif purpose == "invite":
+            deliver = not institution_email(address) and (
+                identity is None or (identity.member.is_active and identity.member.user.is_active)
+            )
         elif purpose == "reset":
             member = identity.member if identity and identity.kind == "personal" else None
             deliver = member and member.is_active and member.user.is_active
@@ -114,7 +131,7 @@ def issue(address, purpose, source, member=None, *, pending_password=""):
         if member and purpose in {"reauth", "register", "backup"}:
             outstanding.filter(member=member).update(digest="", pending_password="")
         outstanding.filter(address=address).update(digest="", pending_password="")
-        challenge = EmailCode(address=address, purpose=purpose, member=member, source=source,
+        challenge = EmailCode(address=address, purpose=purpose, member=member, source=source, invitation_id=invitation_id,
                               pending_password=pending_password if purpose == "register" else "")
         challenge.digest = code_digest(challenge, delivery_code(challenge)) if deliver else ""
         challenge.save()
@@ -174,9 +191,9 @@ def deliver_next():
     return True
 
 
-def checked_challenge(challenge_id, purpose, code):
+def checked_challenge(challenge_id, purpose, code, **binding):
     """Caller holds a transaction. A rejected guess still spends an attempt."""
-    challenge = EmailCode.objects.select_for_update().filter(pk=challenge_id, purpose=purpose).first()
+    challenge = EmailCode.objects.select_for_update().filter(pk=challenge_id, purpose=purpose, **binding).first()
     if not challenge or not challenge.digest:
         return None
     if challenge.created <= timezone.now() - LIFETIME or challenge.attempts >= 5:
@@ -189,6 +206,41 @@ def checked_challenge(challenge_id, purpose, code):
         challenge.save(update_fields=["attempts", "digest", "pending_password"])
         return None
     return challenge
+
+
+def create_confirmed_member(address, kind, step):
+    user = get_user_model().objects.create_user(username=uuid.uuid4().hex, email=address)
+    member = Membership.objects.create(user=user, is_active=True, registration_step=step)
+    VerifiedEmail.objects.create(member=member, kind=kind, address=address)
+    return member
+
+
+def redeem_invitation(invitation_id, challenge_id, code):
+    """Return the new member, or None when the verified address already has an account."""
+    with transaction.atomic():
+        lock_mail_requests()
+        invitation = lock_invitation(invitation_id)
+        challenge = checked_challenge(challenge_id, "invite", code, invitation_id=invitation.pk)
+        if challenge and not institution_email(challenge.address):
+            challenge.digest = ""
+            challenge.save(update_fields=["digest"])
+            if VerifiedEmail.objects.filter(address=challenge.address).exists():
+                return None
+            try:
+                with transaction.atomic():
+                    member = create_confirmed_member(challenge.address, "personal", Membership.Step.PROFILE)
+            except IntegrityError:
+                if VerifiedEmail.objects.filter(address=challenge.address).exists():
+                    return None
+                raise
+            if not invitation.active:
+                raise InactiveInvitation()
+            invitation.used_by = member
+            invitation.used_at = timezone.now()
+            invitation.save(update_fields=["used_by", "used_at"])
+            return member
+    # Raise outside the transaction so an incorrect guess still costs an attempt.
+    raise CodeError("Код неверен или больше не действует. Можно запросить новый.")
 
 
 def consume(challenge_id, purpose, code, member=None, *, expected_personal=None):
@@ -206,10 +258,7 @@ def consume(challenge_id, purpose, code, member=None, *, expected_personal=None)
         if purpose == "login" and challenge.member_id is None:
             if identity or not institution_email(challenge.address):
                 return None
-            user = get_user_model().objects.create_user(username=uuid.uuid4().hex, email=challenge.address)
-            member = Membership.objects.create(user=user, is_active=True, registration_step=Membership.Step.METHOD)
-            VerifiedEmail.objects.create(member=member, kind="mai", address=challenge.address)
-            return user
+            return create_confirmed_member(challenge.address, "mai", Membership.Step.METHOD).user
         active = Membership.objects.select_related("user").filter(
             pk=challenge.member_id, is_active=True, user__is_active=True,
         ).first()

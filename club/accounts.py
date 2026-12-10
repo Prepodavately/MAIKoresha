@@ -22,6 +22,18 @@ class EmailForm(forms.Form):
         return self.cleaned_data["email"].lower()
 
 
+class PersonalEmailForm(EmailForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["email"].label = "Личная почта"
+
+    def clean_email(self):
+        address = super().clean_email()
+        if institution_email(address):
+            raise forms.ValidationError("Укажите личную почту за пределами домена МАИ.")
+        return address
+
+
 class CodeForm(forms.Form):
     code = forms.RegexField(
         label="Код из письма", regex=r"^[0-9]{6}$", max_length=6,
@@ -40,8 +52,8 @@ def client_source(request):
     return source
 
 
-def begin(request, address, purpose, member, *, pending_password=""):
-    key = issue(address, purpose, client_source(request), member, pending_password=pending_password)
+def begin(request, address, purpose, member, *, pending_password="", invitation_id=None):
+    key = issue(address, purpose, client_source(request), member, pending_password=pending_password, invitation_id=invitation_id)
     request.session[purpose + "_code"] = key
     return key
 

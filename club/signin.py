@@ -1,4 +1,5 @@
 from django.contrib.auth import login
+from django.db.models import Q
 from django.middleware.csrf import rotate_token
 from django.shortcuts import redirect
 
@@ -24,7 +25,10 @@ def pending_member(request, *, lock=False):
     members = Membership.objects.select_related("user")
     if lock:
         members = members.select_for_update(of=("self",), no_key=True)
-    return members.filter(pk=key, is_active=True, user__is_active=True, emails__kind="mai").exclude(
+    eligible = Q(emails__kind="mai") | Q(
+        registration_step=Membership.Step.PROFILE, emails__kind="personal", registration_invitation__used_at__isnull=False,
+    )
+    return members.filter(eligible, pk=key, is_active=True, user__is_active=True).exclude(
         registration_step=Membership.Step.COMPLETE,
     ).first()
 

@@ -2,11 +2,14 @@ from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 
-from club import accounts, connections, passwords, registration
+from club import accounts, connections, invitations, passwords, registration
 from club.models import LinkedAccount
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("invite/open/", invitations.open_link, name="invitation_open"),
+    path("invite/", invitations.accept, name="invitation_accept"),
+    path("invite/code/", invitations.confirm, name="invitation_code"),
     path("register/", accounts.register, name="register"),
     path("register/method/", registration.method, name="registration_method"),
     path("register/email/", registration.confirm_personal, name="registration_email"),

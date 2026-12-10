@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block content %}
+{% if link %}
+  <p>Скопируйте ссылку сейчас. Она действует до {{ expires_at|date:"d.m.Y H:i T" }}.</p>
+  <label for="invitation-url">Ссылка-приглашение</label>
+  <input id="invitation-url" class="vTextField" type="url" readonly value="{{ link }}">
+  <button id="invitation-copy" class="button" type="button">Скопировать</button>
+  <span id="copy-status" role="status"></span>
+  <script defer src="{% static 'invitation-copy.js' %}"></script>
+{% else %}
+  <form method="post">{% csrf_token %}<button type="submit" class="button">Создать ссылку</button></form>
+{% endif %}
+<p><a href="{% url 'admin:club_registrationinvitation_changelist' %}">К списку приглашений</a></p>
+{% endblock %}

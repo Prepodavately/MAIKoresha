@@ -9,9 +9,9 @@
 <div class="field"><label for="project-alerts">О каком наборе уведомлять</label>
 <select name="project_alerts" id="project-alerts">{% for value,label in alert_choices %}<option value="{{ value }}"{% if member.project_alerts == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
 <button class="button outline" type="submit">Сохранить настройки</button></form></section>
-<section class="work liquid" id="sign-in-email"><h2>Почта для входа</h2><dl class="email-list"><dt>Институтская</dt><dd>{{ emails.mai|default:"Пока не привязана" }}</dd>
+<section class="work liquid" id="sign-in-email"><h2>Почта для входа</h2><dl class="email-list">{% if emails.mai %}<dt>Институтская</dt><dd>{{ emails.mai }}</dd>{% endif %}
 <dt>Личная</dt><dd>{{ emails.personal|default:"Пока не привязана" }}</dd></dl>
-<p class="muted">Если ящик МАИ станет недоступен, код можно будет получить на подтверждённую личную почту. Адреса видите только вы и администратор.</p>
+<p class="muted">{% if emails.mai %}Если ящик МАИ станет недоступен, код можно будет получить на подтверждённую личную почту.{% else %}Код для входа придёт на подтверждённую личную почту.{% endif %} Адреса видите только вы и администратор.</p>
 <form class="backup-form" method="post" action="{% url 'backup_start' %}">{% csrf_token %}{{ form.non_field_errors }}
 <div class="field"><label for="{{ form.email.id_for_label }}">{% if emails.personal %}Новый личный адрес{% else %}Личная почта{% endif %}</label>{{ form.email }}{{ form.email.errors }}</div><button class="button outline" type="submit">Отправить код подтверждения</button></form></section>
 <section class="work liquid" id="account-password"><h2>Пароль</h2>

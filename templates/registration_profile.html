@@ -2,7 +2,7 @@
 {% load static %}
 {% block auth_head %}<script defer src="{% static 'registration-groups.js' %}"></script>{% endblock %}
 {% block title %}Имя и учебная группа · MAIKoresha{% endblock %}
-{% block auth_header %}<h1>Имя и учебная группа</h1><p>Укажите группу, в которой учитесь. Почтовый код подтверждает владение адресом МАИ.</p>{% endblock %}
+{% block auth_header %}<h1>Имя и учебная группа</h1><p>Укажите группу, в которой учитесь.</p>{% endblock %}
 {% block auth_content %}
 <form method="post">{% csrf_token %}{% include "auth_fields.html" %}
   <button type="submit" class="button">Перейти на карту</button>

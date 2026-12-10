@@ -9,26 +9,19 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from .accounts import CodeForm, EmailForm, begin, resend
-from .email_codes import LIFETIME, CodeError, consume, institution_email
+from .accounts import CodeForm, PersonalEmailForm, begin, resend
+from .email_codes import LIFETIME, CodeError, consume
 from .models import EmailCode, GroupDirectoryEntry, Membership, Profile
 from .signin import cancel_registration_password, enter_account, pending_member, registration_page
 
 
-class RegistrationForm(EmailForm):
+class RegistrationForm(PersonalEmailForm):
     password = forms.CharField(label="Пароль", strip=False, help_text="От 15 до 256 символов. Можно использовать пробелы.",
                                widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
 
     def __init__(self, user, *args):
         super().__init__(*args)
         self.user = user
-        self.fields["email"].label = "Личная почта"
-
-    def clean_email(self):
-        address = super().clean_email()
-        if institution_email(address):
-            raise forms.ValidationError("Укажите личную почту за пределами домена МАИ.")
-        return address
 
     def clean_password(self):
         password = self.cleaned_data["password"]

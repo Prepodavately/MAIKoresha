@@ -1,4 +1,7 @@
+import hashlib
+import secrets
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -24,6 +27,46 @@ class PilotInvitation(models.Model):
     class Meta:
         verbose_name = "приглашение в пилот"
         verbose_name_plural = "приглашения в пилот"
+
+
+def invitation_expiry():
+    return timezone.now() + timedelta(hours=48)
+
+
+class RegistrationInvitation(models.Model):
+    digest = models.CharField(max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                   verbose_name="Кто создал")
+    created_at = models.DateTimeField("Создано", auto_now_add=True)
+    expires_at = models.DateTimeField("Действует до", default=invitation_expiry)
+    revoked_at = models.DateTimeField("Отозвано", null=True)
+    used_at = models.DateTimeField("Использовано", null=True)
+    used_by = models.OneToOneField("Membership", on_delete=models.SET_NULL, null=True,
+                                   related_name="registration_invitation", verbose_name="Получатель")
+
+    class Meta:
+        verbose_name = "приглашение"
+        verbose_name_plural = "приглашения"
+        default_permissions = ("view",)
+        permissions = [("manage_registration_invitation", "Создавать и отзывать ссылки-приглашения")]
+        ordering = ["-pk"]
+
+    @staticmethod
+    def token_digest(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    @classmethod
+    def create_link(cls, issuer):
+        token = secrets.token_urlsafe(32)
+        invitation = cls.objects.create(created_by=issuer, digest=cls.token_digest(token))
+        return invitation, token
+
+    @property
+    def active(self):
+        return not self.used_at and not self.revoked_at and self.expires_at > timezone.now()
+
+    def __str__(self):
+        return f"Приглашение №{self.pk}"
 
 
 class Membership(models.Model):
@@ -148,6 +191,7 @@ class EmailCode(models.Model):
     address = models.EmailField(db_index=True)
     purpose = models.CharField(max_length=12)
     member = models.ForeignKey(Membership, on_delete=models.CASCADE, null=True)
+    invitation = models.ForeignKey(RegistrationInvitation, on_delete=models.CASCADE, null=True)
     digest = models.CharField(max_length=64)
     pending_password = models.CharField(max_length=128, blank=True, default="", db_default="")
     created = models.DateTimeField(auto_now_add=True, db_index=True)

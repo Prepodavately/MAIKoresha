@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.auth.hashers import make_password
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core import mail
@@ -16,7 +17,7 @@ from django.utils.html import format_html
 from playwright.sync_api import expect, sync_playwright
 
 from club import providers
-from club.models import GroupDirectoryEntry, Membership, Profile, VerifiedEmail
+from club.models import GroupDirectoryEntry, Membership, Profile, RegistrationInvitation, VerifiedEmail
 from config.urls import urlpatterns as production_urls
 
 
@@ -52,6 +53,55 @@ class RegistrationBrowserTests(StaticLiveServerTestCase):
 
     def fits(self, page):
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
+    def test_administrator_copies_invitation_and_guest_joins(self):
+        issuer = get_user_model().objects.create_user("issuer", is_staff=True, password="local browser fixture")
+        issuer.user_permissions.add(Permission.objects.get(codename="manage_registration_invitation"))
+        group = "М8О-103БВ-26"
+        GroupDirectoryEntry.objects.get_or_create(code=group, defaults={"course": 1})
+        address = "invited@example.org"
+        url = self.live_server_url
+        with sync_playwright() as pw:
+            with pw.chromium.launch(channel=os.getenv("PERF_BROWSER_CHANNEL") or None) as browser, browser.new_context() as staff:
+                staff.grant_permissions(["clipboard-read", "clipboard-write"], origin=url)
+                page = staff.new_page()
+                page.goto(url + reverse("admin:index"))
+                page.locator("#id_username").fill("issuer")
+                page.locator("#id_password").fill("local browser fixture")
+                page.locator('input[type="submit"]').click()
+                page.get_by_role("link", name="Приглашения", exact=True).first.click()
+                page.get_by_role("button", name="Создать ссылку").click()
+                page.get_by_role("button", name="Скопировать").click()
+                expect(page.get_by_role("status")).to_have_text("Ссылка скопирована.")
+                link = page.evaluate("navigator.clipboard.readText()")
+                self.assertEqual(link, page.get_by_label("Ссылка-приглашение").input_value())
+            with pw.webkit.launch() as browser, browser.new_context(**pw.devices["iPhone 13"]) as guest:
+                page = guest.new_page()
+                referrers = []
+                page.on("request", lambda req: referrers.append(req.headers.get("referer", "")))
+                page.goto(link)
+                expect(page).to_have_url(url + reverse("invitation_accept"))
+                expect(page.get_by_role("heading", name="Принять приглашение")).to_be_visible()
+                page.get_by_label("Личная почта").fill(address)
+                page.get_by_role("button", name="Получить код").click()
+                self.submit_mail_code(page, address)
+                expect(page).to_have_url(url + reverse("registration_profile"))
+                page.get_by_label("Имя").fill("Анна")
+                page.get_by_label("Фамилия").fill("Ли")
+                page.locator("#id_course").select_option("1")
+                page.get_by_label("Учебная группа").select_option(group)
+                page.get_by_role("button", name="Перейти на карту").click()
+                expect(page).to_have_url(url + "/")
+                expect(page.locator(".map-star.self")).to_be_visible()
+                guest.clear_cookies()
+                page.goto(url + reverse("login"))
+                page.get_by_label("Почта").fill(address)
+                page.get_by_role("button", name="Войти по коду").click()
+                self.submit_mail_code(page, address)
+                expect(page).to_have_url(url + "/")
+                expect(page.locator(".map-star.self")).to_be_visible()
+                self.assertFalse(any(link.split("#")[1] in header for header in referrers))
+        self.assertEqual(RegistrationInvitation.objects.get().used_by.profile.name, "Анна Ли")
 
     def test_mobile_login_and_registration_layout(self):
         with sync_playwright() as pw:

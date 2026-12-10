@@ -17,8 +17,8 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .email_codes import CodeError, code_digest, deliver_next, fingerprint, issue
-from .models import EmailCode, LinkedAccount, Membership, PilotInvitation, Profile, Project, Skill, VerifiedEmail
+from .email_codes import CodeError, InactiveInvitation, code_digest, deliver_next, delivery_code, fingerprint, issue, redeem_invitation
+from .models import EmailCode, LinkedAccount, Membership, PilotInvitation, Profile, Project, RegistrationInvitation, Skill, VerifiedEmail
 
 
 def latest_code():
@@ -306,6 +306,33 @@ class AccountTests(TestCase):
 @override_settings(QUEUE_EMAIL=True)
 class ConcurrentCodeTests(SimpleTestCase):
     databases = {"default"}
+
+    def test_two_confirmations_only_create_one_invited_account(self):
+        invitation, _ = RegistrationInvitation.create_link(None)
+        self.addCleanup(invitation.delete)
+        addresses = ["invited-first@example.org", "invited-second@example.org"]
+        users = get_user_model().objects.filter(email__in=addresses)
+        self.addCleanup(users.delete)
+        challenges = [EmailCode.objects.get(pk=issue(address, "invite", "192.0.2.3", invitation_id=invitation.pk))
+                      for address in addresses]
+        ready = Barrier(2)
+
+        def finish(challenge):
+            try:
+                ready.wait(timeout=10)
+                return redeem_invitation(invitation.pk, challenge.pk, delivery_code(challenge)).pk
+            except InactiveInvitation:
+                return None
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(2) as workers:
+            results = list(workers.map(finish, challenges))
+        invitation.refresh_from_db()
+        self.assertIsNotNone(invitation.used_by_id)
+        self.assertCountEqual(results, [invitation.used_by_id, None])
+        self.assertEqual(users.count(), 1)
+        self.assertEqual(VerifiedEmail.objects.filter(address__in=addresses).count(), 1)
 
     def request_together(self, requests):
         ready = Barrier(2)

@@ -1,0 +1,15 @@
+{% extends "auth_layout.html" %}
+{% block title %}Принять приглашение · MAIKoresha{% endblock %}
+{% block auth_header %}<h1>Принять приглашение</h1>{% endblock %}
+{% block auth_content %}
+{% if form %}
+<form method="post">{% csrf_token %}{% include "auth_fields.html" %}
+  <button type="submit" class="button">Получить код</button>
+</form>
+{% elif signed_in %}
+<p>Вы уже вошли. Откройте ссылку в приватном окне, чтобы зарегистрировать другого участника.</p>
+{% else %}
+<p>Приглашение больше не действует. Попросите администратора создать новое.</p>
+<a href="{% url 'login' %}" class="text-link">Войти в аккаунт</a>
+{% endif %}
+{% endblock %}

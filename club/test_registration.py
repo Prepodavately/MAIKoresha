@@ -3,12 +3,14 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core import mail
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import EmailCode, GroupDirectoryEntry, LinkedAccount, Membership, Profile, VerifiedEmail
+from .email_codes import LIFETIME, CodeError, deliver_next, redeem_invitation
+from .models import EmailCode, GroupDirectoryEntry, LinkedAccount, Membership, Profile, RegistrationInvitation, VerifiedEmail
 from .test_accounts import latest_code
 
 
@@ -197,3 +199,193 @@ class RegistrationTests(TestCase):
         self.assertContains(welcome, "Добро пожаловать на карту!", count=1)
         self.assertEqual(welcome.context["welcome_services"], ["GitHub"])
         self.assertNotContains(self.client.get(reverse("home")), "Добро пожаловать на карту!")
+
+
+@override_settings(QUEUE_EMAIL=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class InvitationTests(TestCase):
+    address = "guest@example.org"
+    invalid = "Приглашение больше не действует. Попросите администратора создать новое."
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user("issuer", is_staff=True)
+        self.invitation, self.token = RegistrationInvitation.create_link(self.staff)
+        self.accept = reverse("invitation_accept")
+        self.verify = reverse("invitation_code")
+
+    def open(self, client=None):
+        client = client or self.client
+        self.assertRedirects(client.post(reverse("invitation_open"), {"token": self.token}), self.accept)
+
+    def send_code(self):
+        self.open()
+        self.assertRedirects(self.client.post(self.accept, {"email": self.address.upper()}), self.verify)
+        self.assertEqual(mail.outbox[-1].to, [self.address])
+        return latest_code()
+
+    def test_issue_view_copy_and_revoke_permissions(self):
+        add = reverse("admin:club_registrationinvitation_add")
+        listing = reverse("admin:club_registrationinvitation_changelist")
+        viewer = get_user_model().objects.create_user("participant")
+        Membership.objects.create(user=viewer, is_active=True)
+        self.client.force_login(viewer)
+        self.assertEqual(self.client.post(add).url, reverse("admin:login") + "?next=" + add)
+        self.client.force_login(self.staff)
+        self.staff.user_permissions.add(Permission.objects.get(codename="view_registrationinvitation"))
+        self.assertNotContains(self.client.get(listing), "Создать ссылку")
+        self.assertEqual(self.client.post(add).status_code, 403)
+        action = {"action": "revoke", "_selected_action": self.invitation.pk}
+        self.client.post(listing, action)
+        self.invitation.refresh_from_db()
+        self.assertTrue(self.invitation.active)
+        self.staff.user_permissions.add(Permission.objects.get(codename="manage_registration_invitation"))
+        self.assertContains(self.client.get(listing), "Создать ссылку")
+        page = self.client.post(add)
+        url = urlsplit(page.context["link"])
+        self.assertEqual((url.path, url.query), (reverse("invitation_open"), ""))
+        self.assertContains(page, "Скопировать")
+        self.assertIn("no-store", page.headers["Cache-Control"])
+        new = RegistrationInvitation.objects.get(digest=RegistrationInvitation.token_digest(url.fragment))
+        self.assertEqual(new.created_by, self.staff)
+        self.assertAlmostEqual((new.expires_at - new.created_at).total_seconds(), 48 * 3600, delta=5)
+        self.assertNotContains(self.client.get(listing), url.fragment)
+        self.assertNotContains(self.client.get(reverse("admin:club_registrationinvitation_change", args=[new.pk])), new.digest)
+        self.client.post(listing, action)
+        self.invitation.refresh_from_db()
+        self.assertIsNotNone(self.invitation.revoked_at)
+        self.assertContains(self.client.get(listing), "Отозвано")
+
+    def test_preview_session_and_closed_registration(self):
+        path = reverse("invitation_open")
+        self.assertEqual(self.client.head(path).status_code, 200)
+        self.assertEqual(self.client.get(path, HTTP_USER_AGENT="TelegramBot").status_code, 200)
+        self.assertContains(self.client.post(self.accept, {"email": self.address}), self.invalid, status_code=410)
+        self.assertRedirects(self.client.post(path, {"token": "unknown"}), self.accept, target_status_code=410)
+        self.assertFalse(EmailCode.objects.exists())
+        self.open()
+        self.assertContains(self.client.post(self.accept, {"email": "student@mai.education"}), "Укажите личную почту")
+        self.assertNotIn(self.token, repr(dict(self.client.session)))
+        code = self.send_code()
+        other = Client()
+        self.open(other)
+        self.assertRedirects(other.post(self.verify, {"code": code}), self.accept)
+        self.assertContains(Client().post(self.verify, {"code": code}), self.invalid, status_code=410)
+        self.invitation.refresh_from_db()
+        self.assertTrue(self.invitation.active)
+        self.assertFalse(Membership.objects.exists())
+        self.assertFalse(VerifiedEmail.objects.exists())
+
+    def test_resume_after_expiry_complete_profile_and_return_by_same_email(self):
+        code = self.send_code()
+        self.assertRedirects(self.client.post(self.verify, {"code": code}), reverse("registration_profile"))
+        member = Membership.objects.get()
+        self.assertFalse(member.user.has_usable_password())
+        self.assertEqual(list(member.emails.values_list("kind", "address")), [("personal", self.address)])
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.used_by, member)
+        self.assertIsNotNone(self.invitation.used_at)
+        self.assertRedirects(Client().post(reverse("invitation_open"), {"token": self.token}), self.accept, target_status_code=410)
+        RegistrationInvitation.objects.update(expires_at=timezone.now() - timedelta(days=1))
+        for expected in ("registration_profile", "home"):
+            client = Client()
+            EmailCode.objects.filter(purpose="login").update(created=timezone.now() - timedelta(minutes=2))
+            self.assertRedirects(client.post(reverse("login"), {"email": self.address, "use_code": "1"}), reverse("login_code"))
+            self.assertRedirects(client.post(reverse("login_code"), {"code": latest_code()}), reverse(expected))
+            if expected == "registration_profile":
+                self.assertNotIn("_auth_user_id", client.session)
+                self.assertRedirects(client.post(reverse(expected), RegistrationTests.student), reverse("home"))
+            self.assertEqual(int(client.session["_auth_user_id"]), member.user_id)
+        self.assertEqual(member.profile.study_group, RegistrationTests.student["group"])
+
+    @override_settings(QUEUE_EMAIL=True)
+    def test_worker_delivers_invite_code_to_personal_address(self):
+        self.open()
+        self.assertRedirects(self.client.post(self.accept, {"email": self.address}), self.verify)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(deliver_next())
+        self.assertEqual(mail.outbox[0].to, [self.address])
+        self.assertNotIn(self.token, mail.outbox[0].body)
+        self.assertRedirects(self.client.post(self.verify, {"code": latest_code()}), reverse("registration_profile"))
+
+    def test_personal_profile_requires_own_redeemed_invitation_and_active_member(self):
+        member = Membership.objects.create(user=get_user_model().objects.create_user("pending"), is_active=True,
+                                           registration_step=Membership.Step.PROFILE)
+        member.emails.create(kind="personal", address=self.address)
+        session = self.client.session
+        session["registration_member"] = member.pk
+        session.save()
+        self.assertRedirects(self.client.post(reverse("registration_profile"), RegistrationTests.student), reverse("register"))
+        RegistrationInvitation.objects.update(used_at=timezone.now(), used_by=member)
+        self.assertContains(self.client.get(reverse("registration_profile")), "Имя и учебная группа")
+        member.is_active = False
+        member.save()
+        self.assertRedirects(self.client.get(reverse("registration_profile")), reverse("register"))
+        member.is_active = True
+        member.save()
+        member.emails.all().delete()
+        self.assertRedirects(self.client.get(reverse("registration_profile")), reverse("register"))
+
+    def test_wrong_code_attempts_resend_expiry_and_address_change(self):
+        code = self.send_code()
+        challenge = EmailCode.objects.get()
+        wrong = f"{(int(code) + 1) % 1000000:06d}"
+        for _ in range(5):
+            self.assertContains(self.client.post(self.verify, {"code": wrong}), "Код неверен")
+        self.assertContains(self.client.post(self.verify, {"code": code}), "Код неверен")
+        challenge.refresh_from_db()
+        self.assertEqual((challenge.attempts, challenge.digest), (5, ""))
+        limited = self.client.post(self.verify, {"resend": 1}, follow=True)
+        self.assertContains(limited, "Слишком много запросов")
+        self.assertEqual(len(mail.outbox), 1)
+        EmailCode.objects.update(created=timezone.now() - timedelta(minutes=2))
+        self.assertRedirects(self.client.post(self.verify, {"resend": 1}), self.verify)
+        self.assertEqual(len(mail.outbox), 2)
+        EmailCode.objects.update(created=timezone.now() - LIFETIME)
+        self.assertContains(self.client.post(self.verify, {"code": latest_code()}), "Код неверен")
+        self.assertRedirects(self.client.post(self.verify, {"cancel": 1}), self.accept)
+        self.assertRedirects(self.client.post(self.accept, {"email": "second@example.org"}), self.verify)
+        self.assertRedirects(self.client.post(self.verify, {"code": latest_code()}), reverse("registration_profile"))
+        self.assertEqual(VerifiedEmail.objects.get().address, "second@example.org")
+
+    def test_revoked_or_expired_between_send_and_confirm(self):
+        code = self.send_code()
+        for field in ("revoked_at", "expires_at"):
+            RegistrationInvitation.objects.update(revoked_at=None, expires_at=timezone.now() + timedelta(days=1))
+            self.open()
+            RegistrationInvitation.objects.update(**{field: timezone.now()})
+            self.assertContains(self.client.post(self.verify, {"code": code}), self.invalid, status_code=410)
+            self.assertRedirects(self.client.post(reverse("invitation_open"), {"token": self.token}), self.accept, target_status_code=410)
+        self.assertFalse(Membership.objects.exists())
+
+    def test_challenge_cannot_move_to_another_invitation_and_failed_write_rolls_back(self):
+        code = self.send_code()
+        key = self.client.session["invite_code"]
+        second, _ = RegistrationInvitation.create_link(self.staff)
+        with self.assertRaises(CodeError):
+            redeem_invitation(second.pk, key, code)
+        with patch.object(RegistrationInvitation, "save", side_effect=RuntimeError("test rollback")):
+            with self.assertRaisesMessage(RuntimeError, "test rollback"):
+                redeem_invitation(self.invitation.pk, key, code)
+        self.assertFalse(Membership.objects.exists())
+        self.assertFalse(VerifiedEmail.objects.exists())
+        self.assertEqual(get_user_model().objects.count(), 1)
+        self.invitation.refresh_from_db()
+        self.assertTrue(self.invitation.active)
+        self.assertRedirects(self.client.post(self.verify, {"code": code}), reverse("registration_profile"))
+
+    def test_existing_email_goes_to_login_without_spending_invitation(self):
+        member = Membership.objects.create(user=get_user_model().objects.create_user("existing"), is_active=True)
+        member.emails.create(kind="personal", address=self.address)
+        code = self.send_code()
+        self.assertRedirects(self.client.post(self.verify, {"code": code}), reverse("login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.invitation.refresh_from_db()
+        self.assertTrue(self.invitation.active)
+        self.assertEqual(VerifiedEmail.objects.get().member, member)
+        self.assertEqual(Membership.objects.count(), 1)
+        member.is_active = False
+        member.save()
+        EmailCode.objects.update(created=timezone.now() - timedelta(minutes=2))
+        self.open()
+        self.client.post(self.accept, {"email": self.address})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertContains(self.client.post(self.verify, {"code": code}), "Код неверен")

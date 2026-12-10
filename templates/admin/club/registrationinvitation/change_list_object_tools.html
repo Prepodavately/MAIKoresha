@@ -1,0 +1,5 @@
+{% if has_add_permission %}
+<li><form method="post" action="{% url 'admin:club_registrationinvitation_add' %}">{% csrf_token %}
+  <button type="submit" class="button">Создать ссылку</button>
+</form></li>
+{% endif %}
