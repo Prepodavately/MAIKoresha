@@ -64,7 +64,8 @@ async function search(page, scenario, act, empty = false) {
   const row = await page.evaluate(() => window.perfFirstResult);
   row.mainThreadMs = (await taskTime(page)) - before;
   if ((row.matches === 0) !== empty) throw Error("Unexpected match count for " + scenario);
-  if (!await page.locator("#catalog-results li").first().isVisible()) throw Error("Catalog row is hidden");
+  const marker = scenario === "clear" ? ".map-catalog summary" : "li";
+  if (!await page.locator("#catalog-results " + marker).first().isVisible()) throw Error("Results hidden for " + scenario);
   record(scenario, row);
 }
 
@@ -95,7 +96,7 @@ async function checkFailuresAndPagination(page) {
     const failed = page.waitForResponse(response => response.url() === origin + url && response.status() === 503);
     await next.scrollIntoViewIfNeeded();
     await failed;
-    await page.waitForFunction(() => !document.querySelector("#project-results").hasAttribute("aria-busy"));
+    await page.getByRole("link", {name: "Повторить загрузку проектов"}).waitFor();
     if (await page.locator(".project-tile").count() !== before) throw Error("Failed page removed existing projects");
     await next.click();
     await page.waitForFunction(n => document.querySelectorAll(".project-tile").length > n, before);
@@ -142,6 +143,7 @@ async function main() {
         await search(page, "empty", () => page.locator("#map-filters [name=q]").fill("zz_нет_участника"), true);
         // Clear the previous filter and wait for its first batch before timing the next input.
         await search(page, "clear", () => page.locator("#map-filters [name=q]").fill(""));
+        await page.locator("details.study-picker > summary").click();
         await search(page, "group", () => page.locator("#map-filters [name=group]").selectOption("М8О-101БВ-26"));
         await search(page, "clear", () => page.locator("#map-filters [name=group]").selectOption(""));
         await page.locator("details.skill-picker summary").click();
@@ -184,7 +186,9 @@ async function main() {
       const middle = Math.floor(sorted.length / 2);
       medians[k] = Number(((sorted[middle] + sorted[(sorted.length - 1) - middle]) / 2).toFixed(2));
     }
-    console.log(JSON.stringify({scenario, samples: samples.length, ...medians}));
+    const times = samples.map(row => row.visibleMs);
+    console.log(JSON.stringify({scenario, samples: samples.length, ...medians,
+      visibleRangeMs: [Math.min(...times), Math.max(...times)].map(value => +value.toFixed(2))}));
   }
 }
 

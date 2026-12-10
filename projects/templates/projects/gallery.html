@@ -6,7 +6,7 @@
 {% if layout_preview %}<link rel="stylesheet" href="{% static 'project-layout-preview.css' %}">
 {% else %}
 <script defer src="{% static 'directory-size.js' %}?v=sections"></script>
-<script defer src="{% static 'project-search.js' %}?v=storefront-scope"></script>
+<script defer src="{% static 'project-search.js' %}?v=retry-page"></script>
 <script defer src="{% static 'project-spotlight.js' %}?v=sections"></script>
 {% endif %}{% endblock %}
 {% block body_class %}projects-page{% if layout_preview %} project-layout-preview{% endif %}{% endblock %}

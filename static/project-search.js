@@ -150,7 +150,7 @@
       watchNext();
     } catch {
       if (controller.signal.aborted) return;
-      if (next) next.dataset.usePage = "true";
+      if (next) next.textContent = "Повторить загрузку проектов";
       else location.assign(location.href);
     } finally {
       if (pending === controller) {
@@ -170,7 +170,7 @@
 
   function loadMore() {
     const next = storefront.querySelector("[data-more-projects]");
-    if (!next || next.dataset.usePage || pending) return;
+    if (!next || pending) return;
     refresh(next.href, false, begin(), next);
   }
 
@@ -199,7 +199,7 @@
     } else if (link.matches("[data-project-scope], [data-collection], #project-search-reset")) {
       event.preventDefault();
       navigate(new URL(link.href), "pushState", true);
-    } else if (link.matches("[data-more-projects]") && !link.dataset.usePage) {
+    } else if (link.matches("[data-more-projects]")) {
       event.preventDefault();
       loadMore();
     }
