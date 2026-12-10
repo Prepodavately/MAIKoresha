@@ -15,21 +15,19 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
-from projects.covers import request_repository_cover
-from projects.forms import OpeningFormSet, ProjectContributorFormSet, ProjectOpeningFormSet
-from projects.models import ProjectCover, ProjectDetailImage, ProjectSpotlight, TeamOpening
+from projects.models import TeamOpening
 from projects.recruitment import attach_project_cards, published_projects
 
 from . import galaxies
 from .demo_portfolio import GRADUATE, example_origin
-from .forms import JobForm, ProfileCompletionForm, ProfileForm, ProjectCreationForm, ProjectForm
+from .forms import JobForm, ProfileCompletionForm, ProfileForm
 from .signin import profile_complete
 from .imported_profile import aggregate_fields
 from .map_connections import MAX_DISTANCE, PAGE_SIZE, connection_options, find_connections, path_page
-from .models import Contribution, LinkedAccount, Membership, Profile, Project, UploadedAvatar
+from .models import LinkedAccount, Membership, Profile, UploadedAvatar
 from .providers import configured
 from .search import people_params, published_profiles, search_context, with_careers, work_conditions
-from .thumbnails import digest, image_errors_uncached
+from .thumbnails import image_errors_uncached
 
 
 def member_only(view=None, *, image=False):
@@ -285,84 +283,4 @@ def edit_profile(request, member):
         "avatar_member": member, "has_uploaded_avatar": UploadedAvatar.objects.filter(member=member).exists(),
         "intro": "По этим данным участники клуба смогут найти вас в каталоге.",
         "cancel_url": reverse("account_settings"),
-    })
-
-
-@member_only
-@require_http_methods(["GET", "POST"])
-def edit_project(request, member, pk=None):
-    in_projects = request.resolver_match.namespace == "projects"
-    profile = Profile.objects.filter(member=member).first()
-    if not profile:
-        if in_projects:
-            messages.info(request, "Добавьте имя и группу, чтобы опубликовать проект.")
-            return redirect(reverse("edit_profile") + "?section=projects")
-        return redirect("edit_profile")
-    project = get_object_or_404(Project, pk=pk, owner=profile) if pk else None
-    previous_repository = project.repository if project else ""
-    initial = {}
-    if project:
-        initial["contribution"] = project.contributions.filter(profile=profile).values_list("text", flat=True).first() or ""
-    posting = request.method == "POST"
-    form_class = ProjectForm if project else ProjectCreationForm
-    form = form_class(request.POST if posting else None, request.FILES or None, instance=project, initial=initial)
-    # Older clients can still save the project without changing its recruitment.
-    roles_submitted = posting and any(name.startswith("openings-") for name in request.POST)
-    opening_class = OpeningFormSet if project else ProjectOpeningFormSet
-    openings = opening_class(request.POST if roles_submitted else None, instance=form.instance, prefix="openings")
-    contributors = None
-    if not project:
-        contributors_submitted = posting and any(name.startswith("contributors-") for name in request.POST)
-        contributors = ProjectContributorFormSet(request.POST if contributors_submitted else None, prefix="contributors",
-                                                form_kwargs={"owner": profile})
-    if posting and all((form.is_valid(), not roles_submitted or openings.is_valid(),
-                        contributors is None or not contributors.is_bound or contributors.is_valid())):
-        with transaction.atomic():
-            saved = form.save(commit=False)
-            saved.owner = profile
-            saved.save()
-            image = form.cleaned_data["cover_file"]
-            if image:
-                ProjectCover.objects.update_or_create(project=saved, defaults={"image": image, "digest": digest(image)})
-            elif form.cleaned_data.get("remove_cover"):
-                ProjectCover.objects.filter(project=saved).delete()
-            for model, upload_field, remove_field in (
-                (ProjectDetailImage, "detail_file", "remove_detail_image"),
-                (ProjectSpotlight, "spotlight_file", "remove_spotlight"),
-            ):
-                upload = form.cleaned_data[upload_field]
-                if upload:
-                    model.objects.update_or_create(project=saved, defaults={"image": upload, "digest": digest(upload)})
-                elif form.cleaned_data.get(remove_field):
-                    model.objects.filter(project=saved).delete()
-            if "technologies" in request.POST or "technologies_present" in request.POST:
-                saved.technologies.set(form.cleaned_data["technologies"])
-            if roles_submitted:
-                openings.instance = saved
-                openings.save()
-            own_credit = {"text": form.cleaned_data["contribution"]}
-            if contributors is not None:
-                own_credit["role"] = form.cleaned_data["owner_role"]
-                if contributors.is_bound:
-                    Contribution.objects.bulk_create([
-                        Contribution(project=saved, profile=data["profile"], role=data["role"], text=data["text"])
-                        for data in contributors.cleaned_data if data and not data.get("DELETE")
-                    ])
-            Contribution.objects.update_or_create(project=saved, profile=profile, defaults=own_credit)
-            # ModelForm mutates its instance, so recompute the repository after saving.
-            saved.__dict__.pop("repository", None)
-            removed_cover = form.cleaned_data.get("remove_cover")
-            if (saved.repository and not image and (saved.repository != previous_repository or removed_cover)
-                    and (removed_cover or not hasattr(saved, "cover"))):
-                request_repository_cover(saved.repository)
-        if in_projects:
-            return redirect("projects:detail", pk=saved.pk)
-        return redirect("person", pk=profile.pk)
-    cancel_url = reverse("person", args=[profile.pk])
-    if in_projects:
-        cancel_url = reverse("projects:detail", args=[pk]) if pk else reverse("projects:index")
-    return render(request, "edit.html" if project else "projects/create.html", {
-        "form": form, "title": "Редактировать проект" if project else "Добавить проект",
-        "intro": "Опишите проект, свой вклад и открытые роли в команде.",
-        "cancel_url": cancel_url, "openings": openings, "contributors": contributors, "owner": profile,
     })

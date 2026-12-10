@@ -1,10 +1,11 @@
 from datetime import timedelta
+from random import randint
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -21,7 +22,7 @@ from club.views import member_only
 from .covers import attach_cached_covers, cover_version, repository_thumbnail, repository_url, request_repository_cover
 from .forms import TeamMemberForm
 from .models import ProjectCover, ProjectDetailImage, ProjectSpotlight, TeamOpening
-from .recruitment import notice_roles, project_cards, published_projects, recruitment_feed
+from .recruitment import member_projects, notice_roles, project_cards, published_projects, recruitment_feed
 from .search import SORT_OPTIONS, gallery_search
 
 
@@ -45,12 +46,32 @@ def notices(request, member):
     return render(request, "projects/notices.html", recruitment_feed(member))
 
 
+def featured_projects(projects):
+    # Start at a different place in the primary-key index without sorting the whole catalog.
+    last = projects.order_by("-pk").values_list("pk", flat=True).first()
+    if last is None:
+        return []
+    start = randint(1, last)
+    ordered = projects.order_by("pk")
+    featured = list(ordered.filter(pk__gte=start)[:8])
+    if len(featured) < 8:
+        featured.extend(ordered.filter(pk__lt=start)[:8 - len(featured)])
+    attach_cached_covers(featured)
+    banners = dict(ProjectSpotlight.objects.filter(project__in=featured).values_list("project_id", "digest"))
+    return [(p, reverse("projects:spotlight_image", args=[p.pk, banners[p.pk]]) if p.pk in banners else p.cover_url)
+            for p in featured]
+
+
 @member_only
+@require_safe
 @vary_on_headers("X-Requested-With")
 def gallery(request, member, mine=False):
-    projects = published_projects()
-    if mine:
-        projects = projects.filter(Q(owner__member=member) | Q(contributions__profile__member=member)).distinct()
+    if mine and "collection" in request.GET:
+        params = request.GET.copy()
+        params.pop("collection")
+        params.pop("before", None)
+        return redirect(reverse("projects:mine", query=params))
+    projects = member_projects(member) if mine else published_projects()
     collection = request.GET.get("collection")
     if collection == "recruiting":
         projects = projects.filter(pk__in=TeamOpening.objects.filter(closed=False).values("project_id"))
@@ -59,7 +80,8 @@ def gallery(request, member, mine=False):
         projects = projects.filter(created_at__range=(now - timedelta(days=7), now))
     else:
         collection = ""
-    fragment = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    requested = request.headers.get("X-Requested-With")
+    fragment = requested == "XMLHttpRequest"
     context = gallery_search(projects, request.GET, include_choices=not fragment)
     page = context["projects"]
     if settings.DEMO_MODE:
@@ -68,28 +90,28 @@ def gallery(request, member, mine=False):
             project.public_portfolio = project.owner_id == graduate_id and project.title in (COURSE, ARCHIVE)
             project.archived_portfolio = project.public_portfolio and project.title == ARCHIVE
     attach_cached_covers(page)
-    if not (fragment or mine or collection or context["search_open"] or request.GET.get("before")):
-        featured = list(projects.order_by("?")[:8])
-        attach_cached_covers(featured)
-        banners = dict(ProjectSpotlight.objects.filter(project_id__in=[project.pk for project in featured])
-                       .values_list("project_id", "digest"))
-        context["featured_projects"] = [
-            (project, reverse("projects:spotlight_image", args=[project.pk, banners[project.pk]])
-             if project.pk in banners else project.cover_url)
-            for project in featured
-        ]
+    if not (fragment or mine or collection or request.GET.get("before")):
+        context["featured_projects"] = featured_projects(projects)
     gallery_url = reverse("projects:mine" if mine else "projects:index")
     filter_options = {}
     if collection:
         filter_options["collection"] = collection
     if context["gallery_sort"] != "date":
         filter_options["sort"] = context["gallery_sort"]
+    filters = {**filter_options}
+    if context["project_query"]:
+        filters["q"] = context["project_query"]
+    if context["selected"]:
+        filters["skill"] = sorted(context["selected"])
+    if context["recruiting"]:
+        filters["recruiting"] = "1"
+    close_query = urlencode({**filters, **({"search": "0"} if context["filtered"] else {})}, doseq=True)
     context.update(mine=mine, member=member, collection=collection, gallery_url=gallery_url,
-                   open_filters_url=gallery_url + "?" + urlencode({"search": "1", **filter_options}),
-                   close_filters_url=gallery_url + ("?" + urlencode(filter_options) if filter_options else ""))
-    template = "projects/gallery.html"
-    if fragment:
-        template = "projects/gallery_results.html"
+                   open_filters_url=gallery_url + "?" + urlencode({"search": "1", **filters}, doseq=True),
+                   close_filters_url=gallery_url + ("?" + close_query if close_query else ""),
+                   reset_filters_url=gallery_url + "?" + urlencode({"search": "1", **filter_options}))
+    template = {"XMLHttpRequest": "projects/gallery_results.html", "ProjectStorefront": "projects/storefront.html"}.get(
+        requested, "projects/gallery.html")
     return render(request, template, context)
 
 

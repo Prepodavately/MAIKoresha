@@ -110,6 +110,6 @@ def gallery_search(projects, params, *, include_choices=True):
     return {
         "projects": page, "project_count": count, "next_query": next_query, "project_query": query,
         "selected": selected, "recruiting": recruiting, "skill_options": choices,
-        "filtered": filtered, "search_open": filtered or "search" in params,
+        "filtered": filtered, "search_open": params.get("search") != "0" and (filtered or "search" in params),
         "gallery_sort": sort, "sort_options": SORT_OPTIONS,
     }

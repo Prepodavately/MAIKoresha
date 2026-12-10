@@ -1,6 +1,6 @@
 from django.urls import path
 
-from club.views import edit_project
+from .editor import edit_project
 from . import views
 from .models import ProjectDetailImage, ProjectSpotlight
 

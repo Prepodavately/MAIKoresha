@@ -1,8 +1,8 @@
-(() => {
-  const spotlight = document.getElementById("project-spotlight");
+function mountSpotlight(spotlight, signal) {
   const stage = spotlight.querySelector(".spotlight-stage");
   const slides = [...spotlight.querySelectorAll(".spotlight-card")];
   const controls = spotlight.querySelector(".spotlight-controls");
+  if (!controls || slides.length < 2) return;
   const pause = controls.querySelector("[data-spotlight-pause]");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let index = 0;
@@ -12,7 +12,7 @@
 
   function schedule() {
     clearTimeout(timer);
-    if (!paused && !document.hidden && !spotlight.matches(":hover, :focus-within")) {
+    if (!paused && !document.hidden && spotlight.offsetWidth && !spotlight.matches(":hover, :focus-within")) {
       timer = setTimeout(() => move(1), 7000);
     }
   }
@@ -43,22 +43,40 @@
     schedule();
   }
 
-  controls.querySelector("[data-spotlight-previous]").addEventListener("click", () => move(-1));
-  controls.querySelector("[data-spotlight-next]").addEventListener("click", () => move(1));
+  controls.querySelector("[data-spotlight-previous]").addEventListener("click", () => move(-1), {signal});
+  controls.querySelector("[data-spotlight-next]").addEventListener("click", () => move(1), {signal});
   pause.addEventListener("click", () => {
     paused = !paused;
     updatePause();
-  });
-  spotlight.addEventListener("pointerenter", schedule);
-  spotlight.addEventListener("pointerleave", schedule);
-  spotlight.addEventListener("focusin", schedule);
-  spotlight.addEventListener("focusout", () => queueMicrotask(schedule));
-  document.addEventListener("visibilitychange", schedule);
+  }, {signal});
+  spotlight.addEventListener("pointerenter", schedule, {signal});
+  spotlight.addEventListener("pointerleave", schedule, {signal});
+  spotlight.addEventListener("focusin", schedule, {signal});
+  spotlight.addEventListener("focusout", () => queueMicrotask(schedule), {signal});
+  document.addEventListener("visibilitychange", schedule, {signal});
   motion.addEventListener("change", () => {
     paused = motion.matches;
     if (paused) outgoing?.remove();
     updatePause();
-  });
+  }, {signal});
   controls.hidden = false;
   updatePause();
-})();
+  const resize = new ResizeObserver(schedule);
+  resize.observe(spotlight);
+  signal.addEventListener("abort", () => {
+    clearTimeout(timer);
+    outgoing?.remove();
+    resize.disconnect();
+  }, {once: true});
+}
+
+customElements.define("project-spotlight", class extends HTMLElement {
+  connectedCallback() {
+    this.events = new AbortController();
+    mountSpotlight(this, this.events.signal);
+  }
+
+  disconnectedCallback() {
+    this.events.abort();
+  }
+});

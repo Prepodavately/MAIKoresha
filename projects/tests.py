@@ -454,9 +454,40 @@ class ProjectsTests(TestCase):
         self.assertContains(self.client.get(reverse("projects:mine")), project.title)
         self.client.force_login(self.reader)
         self.assertNotContains(self.client.get(reverse("projects:mine")), project.title)
-        Contribution.objects.create(project=project, profile=self.peer, text="Вёрстка")
-        self.assertContains(self.client.get(reverse("projects:mine")), project.title)
-        self.assertEqual(self.client.post(reverse("projects:edit", args=[project.pk]), fields).status_code, 404)
+        edit = reverse("projects:edit", args=[project.pk])
+        self.assertEqual(self.client.post(edit, fields).status_code, 404)
+        credit = Contribution.objects.create(project=project, profile=self.peer, text="Вёрстка")
+        self.assertContains(self.client.get(reverse("projects:mine")), f'href="{edit}"')
+        self.assertContains(self.client.get(edit), credit.text)
+        self.assertNotContains(self.client.get(edit), 'name="openings-TOTAL_FORMS"')
+        self.assertEqual(self.client.post(edit, {**fields, "openings-TOTAL_FORMS": "1"}).status_code, 403)
+        self.assertRedirects(self.client.post(edit, {**fields, "title": "Атлас МАИ", "contribution": "Вёрстка карты"}),
+                             reverse("projects:detail", args=[project.pk]))
+        project.refresh_from_db()
+        self.assertEqual((project.owner, project.title), (self.owner, "Атлас МАИ"))
+        self.assertEqual(project.contributions.get(profile=self.owner).text, fields["contribution"])
+        credit.refresh_from_db()
+        self.assertEqual(credit.text, "Вёрстка карты")
+        credit.delete()
+        self.assertEqual(self.client.post(edit, fields).status_code, 404)
+        self.assertFalse(project.contributions.filter(profile=self.peer).exists())
+
+    def test_partial_storefront_and_closed_search_keep_filters(self):
+        project = Project.objects.create(owner=self.owner, title="Атлас")
+        url = reverse("projects:mine")
+        page = self.client.get(url, {"q": "Атлас", "search": "0"}, HTTP_X_REQUESTED_WITH="ProjectStorefront")
+        self.assertContains(page, 'class="sized-cards project-storefront"')
+        self.assertNotContains(page, '<header class="mast">')
+        self.assertFalse(page.context["search_open"])
+        self.assertEqual(page.context["projects"], [project])
+        self.assertContains(page, 'aria-label="Подборки проектов" hidden')
+        self.assertNotContains(page, "<h1")
+        self.assertNotContains(page, 'class="project-filter-toggle"')
+        self.assertIn("X-Requested-With", page.headers["Vary"])
+        self.assertRedirects(
+            self.client.get(url, {"collection": "recruiting", "before": "old-cursor", "q": "Атлас"}),
+            reverse("projects:mine", query={"q": "Атлас"}),
+        )
 
     def test_project_visibility_matches_membership(self):
         project = Project.objects.create(owner=self.owner, title="Атлас", description="Карта", result_url="https://example.org")

@@ -1,95 +1,13 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{% if mine %}С моим участием{% else %}Проекты{% endif %} · MAIProjects{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'projects.css' %}?v=catalog-portfolio">
+{% block head %}<link rel="stylesheet" href="{% static 'projects.css' %}?v=storefront-toolbar">
 <link rel="stylesheet" href="{% static 'card-size.css' %}">
 {% if layout_preview %}<link rel="stylesheet" href="{% static 'project-layout-preview.css' %}">
 {% else %}
-<script defer src="{% static 'directory-size.js' %}?v=project-sizes"></script>
-<script defer src="{% static 'project-search.js' %}?v=catalog-sort"></script>
-{% if featured_projects|length > 1 %}<script defer src="{% static 'project-spotlight.js' %}?v=crossfade"></script>{% endif %}
+<script defer src="{% static 'directory-size.js' %}?v=sections"></script>
+<script defer src="{% static 'project-search.js' %}?v=storefront-scope"></script>
+<script defer src="{% static 'project-spotlight.js' %}?v=sections"></script>
 {% endif %}{% endblock %}
 {% block body_class %}projects-page{% if layout_preview %} project-layout-preview{% endif %}{% endblock %}
-{% block content %}
-<div class="sized-cards project-storefront">
-<header class="storefront-header">
-  <h1>{% if mine %}С моим участием{% else %}MAIProjects{% endif %}</h1>
-  <a class="button" href="{% url 'projects:new' %}">
-    <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-    Добавить проект
-  </a>
-</header>
-<nav class="storefront-tabs" aria-label="Подборки проектов">
-  <a data-project-sort-link href="{{ gallery_url }}{% if gallery_sort != 'date' %}?sort={{ gallery_sort }}{% endif %}"{% if not collection %} aria-current="page"{% endif %}>Каталог</a>
-  <a data-project-sort-link href="{{ gallery_url }}?collection=recruiting{% if gallery_sort != 'date' %}&amp;sort={{ gallery_sort }}{% endif %}"{% if collection == "recruiting" %} aria-current="page"{% endif %}>Ищут в команду</a>
-  <a data-project-sort-link href="{{ gallery_url }}?collection=recent{% if gallery_sort != 'date' %}&amp;sort={{ gallery_sort }}{% endif %}"{% if collection == "recent" %} aria-current="page"{% endif %}>Новое за 7 дней</a>
-</nav>
-{% if featured_projects %}
-<section class="storefront-spotlight" aria-labelledby="spotlight-title" id="project-spotlight">
-  <div class="spotlight-heading">
-    <h2 id="spotlight-title">В центре внимания</h2>
-    {% if featured_projects|length > 1 or layout_preview %}
-    <div class="spotlight-controls"{% if not layout_preview %} hidden{% endif %}>
-      <button type="button" data-spotlight-previous aria-label="Предыдущий проект" title="Предыдущий проект">‹</button>
-      <button type="button" data-spotlight-pause aria-label="Приостановить перелистывание" title="Приостановить перелистывание"><span aria-hidden="true">Ⅱ</span></button>
-      <button type="button" data-spotlight-next aria-label="Следующий проект" title="Следующий проект">›</button>
-    </div>
-    {% endif %}
-  </div>
-  <div class="spotlight-stage">
-  {% for project,image in featured_projects %}
-  <a class="spotlight-card" href="{% url 'projects:detail' project.pk %}"{% if not forloop.first %} hidden{% endif %}>
-    {% if layout_preview %}
-      {% include "projects/preview_photo.html" with field="spotlight_file" ratio="32:9" only %}
-    {% else %}
-      <span class="spotlight-initial" aria-hidden="true">{{ project.title|first|upper }}</span>
-      {% if image %}<img class="spotlight-wide-image" src="{{ image }}" width="1536" height="432" alt="" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>{% endif %}
-    {% endif %}
-    <span class="spotlight-name"{% if layout_preview %} data-preview-title{% endif %}>{{ project.title }}</span>
-  </a>
-  {% endfor %}
-  </div>
-</section>
-{% endif %}
-<div class="directory-toolbar">
-  <div class="project-toolbar-results">
-    <output id="project-count" aria-live="polite">Найдено проектов: {{ project_count }}</output>
-    <label class="project-sort-label">
-      <span class="visually-hidden">Сортировка проектов</span>
-      <select name="sort" form="project-filters" id="project-sort">
-        {% for value,label in sort_options %}<option value="{{ value }}"{% if gallery_sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-    </label>
-    <noscript><button class="button outline" type="submit" form="project-filters">Применить</button></noscript>
-  </div>
-  <div class="project-toolbar-controls">
-    {% include "card_sizes.html" with project_sizes=True %}
-    <a class="project-filter-toggle" data-project-sort-link
-       href="{% if search_open %}{{ close_filters_url }}{% else %}{{ open_filters_url }}{% endif %}"
-       aria-controls="project-search" aria-expanded="{{ search_open|yesno:'true,false' }}">
-      <span class="project-filter-label">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true">
-          <path d="M2 4h12M2 8h12M2 12h12"/><path d="M5 2.5v3M10 6.5v3M6 10.5v3"/>
-        </svg>
-        Фильтры
-      </span>
-    </a>
-  </div>
-</div>
-<section id="project-search" class="project-search liquid" aria-labelledby="project-search-title"{% if not search_open %} hidden{% endif %}>
-  <div class="project-search-head"><h2 id="project-search-title">Поиск проектов</h2><a class="search-dismiss" data-project-sort-link href="{{ close_filters_url }}" aria-label="Закрыть поиск">×</a></div>
-  <form method="get" action="{{ gallery_url }}" id="project-filters" role="search" aria-label="Поиск проектов">
-    {% if search_open %}<input type="hidden" name="search" value="1">{% endif %}
-    {% if collection %}<input type="hidden" name="collection" value="{{ collection }}">{% endif %}
-    <div class="project-query"><input type="search" name="q" value="{{ project_query }}" maxlength="150" aria-label="Поисковый запрос" placeholder="Название, описание, технология, роль или автор"{% if search_open %} autofocus{% endif %}><button type="submit" class="button">Найти</button></div>
-    {% if skill_options %}<fieldset class="project-skill-filter"><legend>Стек проекта и навыки открытых ролей</legend>
-      <div class="skill-chips">{% for slug,name in skill_options %}<label><input type="checkbox" name="skill" value="{{ slug }}"{% if slug in selected %} checked{% endif %}><span>{{ name }}</span></label>{% endfor %}</div>
-    </fieldset>{% endif %}
-    <div class="project-search-foot"><label><input type="checkbox" name="recruiting" value="1"{% if recruiting %} checked{% endif %}> Только с открытыми ролями</label>
-
-      <a href="{{ open_filters_url }}" data-project-sort-link class="text-link" id="project-search-reset"{% if not filtered %} hidden{% endif %}>Сбросить фильтры</a>
-    </div>
-  </form>
-</section>
-<div id="project-results">{% include "projects/gallery_results.html" %}</div></div>
-{% endblock %}
+{% block content %}{% include "projects/storefront.html" %}{% endblock %}

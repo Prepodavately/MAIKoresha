@@ -4,12 +4,20 @@
   if (picker) {
     const toggle = picker.querySelector("summary");
     let leaveTimer;
+    let hoverOnly = false;
     brand.addEventListener("pointerenter", event => {
       clearTimeout(leaveTimer);
-      if (event.pointerType === "mouse") picker.open = true;
+      if (event.pointerType === "mouse" && !picker.open) {
+        hoverOnly = true;
+        picker.open = true;
+      }
+    });
+    toggle.addEventListener("click", event => {
+      if (hoverOnly && picker.open) event.preventDefault();
+      hoverOnly = false;
     });
     brand.addEventListener("pointerleave", event => {
-      if (event.pointerType === "mouse") leaveTimer = setTimeout(() => {
+      if (event.pointerType === "mouse" && hoverOnly) leaveTimer = setTimeout(() => {
         if (!brand.contains(document.activeElement) || !document.activeElement.matches(":focus-visible")) picker.open = false;
       }, 180);
     });
@@ -25,7 +33,7 @@
       }
     });
     brand.addEventListener("focusout", event => {
-      if (!brand.contains(event.relatedTarget)) picker.open = false;
+      if (event.relatedTarget && !brand.contains(event.relatedTarget)) picker.open = false;
     });
     document.addEventListener("pointerdown", event => {
       if (!brand.contains(event.target)) picker.open = false;

@@ -1,6 +1,7 @@
 .brand-switch { position:relative; display:inline-flex; align-items:center; gap:2px; width:max-content; max-width:100%; }
-.brand-switch .logo img,.app-list img { display:block; width:clamp(112px,11vw,145px); height:43px; object-fit:contain; filter:var(--wordmark-ink); mix-blend-mode:normal; }
-.app-picker summary { width:32px; height:44px; display:grid; place-items:center; list-style:none; cursor:pointer; color:#a7abb5; }
+.brand-switch:has(.app-picker[open]) { z-index:3; }
+.brand-switch .logo img,.app-list img { display:block; width:clamp(112px,11vw,145px); height:43px; object-fit:contain; filter:none; mix-blend-mode:normal; }
+.app-picker summary { min-height:44px; display:flex; align-items:center; gap:10px; padding-right:8px; list-style:none; cursor:pointer; color:#a7abb5; }
 .app-picker summary::-webkit-details-marker { display:none; }
 .app-picker summary span { width:8px; height:8px; border-right:1.7px solid; border-bottom:1.7px solid; transform:translateY(-2px) rotate(45deg); }
 .app-picker[open] summary span { transform:translateY(2px) rotate(225deg); }

@@ -16,7 +16,7 @@
     <a class="button outline" href="{% url 'home' %}?project={{ project.pk }}">Команда на карте</a>
     {% if show_result_link %}<a class="button" href="{{ project.result_url }}" target="_blank" rel="noopener noreferrer">Открыть работу ↗</a>{% endif %}
     {% if github_url %}<a class="button outline" href="{{ github_url }}" target="_blank" rel="noopener noreferrer">Перейти на GitHub</a>{% endif %}
-    {% if own %}<a class="button outline" href="{% url 'projects:edit' project.pk %}">Редактировать</a>{% endif %}
+    {% if own or project.on_team %}<a class="button outline" href="{% url 'projects:edit' project.pk %}">Редактировать</a>{% endif %}
   </div>
   {% if project.open_roles %}<section class="team-recruiting" id="open-roles"><h2>Ищут в команду</h2>{% for role in project.open_roles %}{% include "projects/role_card.html" %}{% endfor %}</section>{% endif %}
   {% if own and project.repository and not project.cover %}

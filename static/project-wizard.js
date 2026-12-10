@@ -10,7 +10,6 @@
   const reviewIndex = steps.length - 1;
   let index = 0;
   let editing = false;
-  let previewUrls = [];
 
   const value = name => form.elements[name].value.trim();
   const checkedLabels = root => [...root.querySelectorAll('input[type="checkbox"]:checked')]
@@ -111,17 +110,13 @@
     line(container, caption, file ? file.name : "не выбрано");
     if (!file) return;
     const image = document.createElement("img");
-    const url = URL.createObjectURL(file);
-    previewUrls.push(url);
-    image.src = url;
+    image.src = layoutPhotoUrls.get(field);
     image.alt = caption;
     image.className = "wizard-photo " + style;
     container.append(image);
   }
 
   function renderReview() {
-    previewUrls.forEach(url => URL.revokeObjectURL(url));
-    previewUrls = [];
     review.replaceChildren(
       summaryCard(0, card => {
         line(card, "", value("title"));

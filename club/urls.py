@@ -1,4 +1,5 @@
 from django.urls import path
+from projects.editor import edit_project
 
 from . import avatars, demo_views, recruiting, views
 
@@ -25,6 +26,6 @@ urlpatterns = [
     path("people/", views.directory, name="directory"),
     path("people/<int:pk>/", views.person, name="person"),
     path("me/", views.edit_profile, name="edit_profile"),
-    path("me/projects/new/", views.edit_project, name="add_project"),
-    path("me/projects/<int:pk>/", views.edit_project, name="edit_project"),
+    path("me/projects/new/", edit_project, name="add_project"),
+    path("me/projects/<int:pk>/", edit_project, name="edit_project"),
 ]

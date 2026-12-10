@@ -10,6 +10,11 @@ def published_projects():
         "owner__member", "cover").defer("cover__image")
 
 
+def member_projects(member):
+    credit = Contribution.objects.filter(project_id=OuterRef("pk"), profile__member=member)
+    return published_projects().filter(Q(owner__member=member) | Exists(credit))
+
+
 def author_links(path):
     return Prefetch(path, queryset=LinkedAccount.objects.only("member_id", "provider", "url"))
 
