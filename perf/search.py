@@ -49,10 +49,17 @@ def main():
                       "viewer": args.username, "profile": project.owner_id, "project": project.pk,
                       "name": name, "group": group, "skills": skills, "samples": args.repeats}, ensure_ascii=False))
     cases = [
+        ("login", reverse("login"), {}, False),
+        ("home", reverse("home"), {}, False),
+        ("initial_sky", reverse("initial_sky"), {}, False),
+        ("directory", reverse("directory"), {"batch": 1}, True),
+        ("directory_group", reverse("directory"), {"group": group, "batch": 1}, True),
         ("map_name", reverse("home"), {"q": name}, True),
         ("map_group", reverse("home"), {"group": group}, True),
         ("map_skills", reverse("home"), {"skill": skills}, True),
         ("directory_skills", reverse("directory"), {"skill": skills}, True),
+        ("company", reverse("directory"), {"company": "Яндекс"}, True),
+        ("seeking", reverse("directory"), {"seeking": "project"}, True),
         ("empty", reverse("home"), {"q": "zz_нет_участника"}, True),
         ("profile", reverse("person", args=[project.owner_id]), {}, False),
         ("gallery", reverse("projects:index"), {}, False),
@@ -61,6 +68,8 @@ def main():
     ]
     for label, url, params, fragment in cases:
         headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"} if fragment else {}
+        if fragment and url == reverse("directory"):
+            params = {**params, "previews": "defer"}
         samples = []
         slowest = None
 
@@ -74,17 +83,24 @@ def main():
                 slowest = elapsed, sql, sql_params
             return result
 
+        visitor = Client(HTTP_HOST="localhost") if label == "login" else (
+            owner_client if label == "project_owner" else client
+        )
         for i in range(1 + args.repeats):
             queries = []
             with connection.execute_wrapper(capture):
                 start = perf_counter()
-                response = (owner_client if label == "project_owner" else client).get(url, params, **headers)
+                response = visitor.get(url, params, **headers)
                 total_ms = (perf_counter() - start) * 1000
             if response.status_code != 200:
                 raise RuntimeError(f"{label} returned {response.status_code}")
             if i:
                 samples.append((total_ms, sum(queries), len(queries), len(response.content)))
+            else:
+                first_ms = total_ms
         metrics = dict(zip(("ms", "sql_ms", "queries", "bytes"), (round(median(v), 2) for v in zip(*samples))))
+        times = [sample[0] for sample in samples]
+        metrics.update(first_ms=round(first_ms, 2), range_ms=[round(min(times), 2), round(max(times), 2)])
         print(json.dumps({"scenario": label, **metrics}), flush=True)
         if args.plans and connection.vendor == "postgresql" and slowest:
             args.plans.mkdir(parents=True, exist_ok=True)
