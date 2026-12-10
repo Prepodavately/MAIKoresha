@@ -57,6 +57,8 @@
       trigger = document.querySelector("[data-add-workplace]");
       trigger.setAttribute("aria-haspopup", "dialog");
       dialog.close();
+      // The native dialog opener was replaced along with the updated workplace list.
+      trigger.focus({preventScroll: true});
       status.textContent = "Место работы добавлено.";
     } catch {
       error.textContent = "Не удалось получить ответ о сохранении. Проверьте список мест работы.";

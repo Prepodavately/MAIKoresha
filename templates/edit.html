@@ -3,7 +3,7 @@
 {% block head %}
 {% if openings %}<script defer src="{% static 'opening-editor.js' %}"></script>{% elif connections %}<script defer src="{% static 'profile-editor.js' %}?v=draft"></script>{% endif %}
 {% if job_editor or add_workplace %}<script defer src="{% static 'company-picker.js' %}?v=job-dialog"></script>{% endif %}
-{% if add_workplace %}<script defer src="{% static 'add-workplace.js' %}"></script>{% endif %}
+{% if add_workplace %}<script defer src="{% static 'add-workplace.js' %}?v=restore-focus"></script>{% endif %}
 {% endblock %}
 {% block title %}{{ title }} · {{ active_product.name }}{% endblock %}
 {% block content %}

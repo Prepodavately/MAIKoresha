@@ -27,7 +27,7 @@ INVALID_CODE = "Код неверен или больше не действуе�
 
 class LoginForm(EmailForm):
     password = forms.CharField(label="Пароль", required=False, strip=False,
-                               widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
+                               widget=forms.PasswordInput(attrs={"autocomplete": "current-password", "required": True}))
 
 
 @transaction.atomic

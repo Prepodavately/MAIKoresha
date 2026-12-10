@@ -27,10 +27,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .star-card .admin-badge:not([hidden]) { animation:glass-appear .2s ease-out both; }
-  @view-transition { navigation:auto; }
-  ::view-transition-group(root) { animation-duration:180ms; }
-  .mast nav a[aria-current="page"] { view-transition-name:current-tab; }
-  ::view-transition-group(current-tab) { animation-duration:260ms; animation-timing-function:cubic-bezier(.22,.8,.2,1); }
   .app-picker[open] .app-list,.star-card:not([hidden]),.project-peek[open]>.compact-project {
     transform-origin:top left; animation:glass-appear 260ms cubic-bezier(.16,.95,.32,1.12) both; }
   .map-search:not([hidden]) { animation:sheet-appear 260ms cubic-bezier(.22,.85,.25,1) both; }

@@ -6,15 +6,17 @@
   <meta name="theme-color" content="#0b0c10">
   <title>{% block title %}MAIKoresha{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'club.css' %}?v=mobile-auth">
-  {% if not layout_preview %}<script src="{% static 'avatar-fallback.js' %}?v=spotlight-banner" defer></script>{% endif %}
+  {% if user.is_authenticated and not layout_preview %}<script src="{% static 'avatar-fallback.js' %}?v=spotlight-banner" defer></script>{% endif %}
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'glass.css' %}?v=app-picker">
+  {% if user.is_authenticated %}
   <link rel="stylesheet" href="{% static 'recruitment.css' %}?v=bell">
-  <link rel="stylesheet" href="{% static 'motion.css' %}?v=badge-reveal">
-  {% if not layout_preview %}<script defer src="{% static 'project-peek.js' %}?v=bell"></script>
+  <link rel="stylesheet" href="{% static 'motion.css' %}?v=local-transitions">
+  {% if not layout_preview %}<script defer src="{% static 'project-peek.js' %}?v=defer-projects"></script>
   {% if request.club_member %}<script defer src="{% static 'notifications.js' %}?v=deferred"></script>{% endif %}
   <script defer src="{% static 'glass.js' %}?v=app-picker"></script>
   {% if account_tab %}<script defer src="{% static 'settings-search.js' %}"></script>{% endif %}{% endif %}
+  {% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <a class="skip" href="#main">К содержанию</a>
