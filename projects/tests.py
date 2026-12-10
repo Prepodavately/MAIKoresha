@@ -24,6 +24,26 @@ class ProjectsTests(TestCase):
         self.peer = Profile.objects.create(member=Membership.objects.create(user=self.reader, is_active=True), name="Коллега", study_group="М8О-102БВ-26")
         self.client.force_login(self.author)
 
+    def test_suspension_before_contributor_save_preserves_the_project(self):
+        from .editor import save_project
+
+        project = Project.objects.create(owner=self.owner, title="Семинар")
+        credit = Contribution.objects.create(profile=self.peer, project=project, text="План")
+        self.client.force_login(self.reader)
+
+        def finish_after_suspension(*args):
+            Membership.objects.filter(pk=self.peer.member_id).update(is_active=False)
+            return save_project(*args)
+
+        with patch("projects.editor.save_project", side_effect=finish_after_suspension):
+            result = self.client.post(reverse("projects:edit", args=[project.pk]), {
+                "title": "Новая версия", "description": "Слайды", "contribution": "Проверка",
+            })
+        self.assertEqual(result.status_code, 404)
+        project.refresh_from_db()
+        credit.refresh_from_db()
+        self.assertEqual((project.title, credit.text), ("Семинар", "План"))
+
     def test_creation_retry_keeps_one_project_and_one_team(self):
         create = reverse("projects:new")
         key = self.client.get(create).context["form"]["submission_id"].value()

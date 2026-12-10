@@ -84,6 +84,7 @@
     const endpoint = new URL(form.dataset.resultsUrl, location.href);
     endpoint.search = params;
     endpoint.searchParams.set("batch", number);
+    if (!isMap) endpoint.searchParams.set("previews", "defer");
     const response = await fetch(endpoint, {signal, headers: {"X-Requested-With": "XMLHttpRequest"}});
     if (!response.ok || response.redirected) throw new Error("Search unavailable");
     const template = document.createElement("template");
@@ -91,15 +92,16 @@
     return readBatch(template.content);
   }
 
-  async function refresh(params, initial = null) {
+  async function refresh(params, initial = null, loadMore = false) {
     const view = active();
     const key = params.toString();
     if (view.key !== key) {
       view.key = key;
       view.next = 1;
+      view.manual = false;
       view.seen = new Set();
     }
-    if (!view.next) {
+    if (!view.next || (view.manual && !loadMore)) {
       syncResults();
       return;
     }
@@ -145,6 +147,13 @@
           detail: {people: batch.stars, filtered: batch.catalog.dataset.filtered === "true", first,
             total: batch.catalog.querySelector(".result-count").textContent}
         }));
+        if (isMap && batch.catalog.dataset.filtered === "false") {
+          // An unfiltered sky loads its own stars by region. Page only the text list here.
+          view.manual = true;
+          const more = results.querySelector("[data-more-people]");
+          if (more) more.hidden = !view.next;
+          break;
+        }
         if (!isMap && observer && view.next) {
           observer.observe(end);
           break;
@@ -288,7 +297,10 @@
         ![mapLink.pathname, directoryLink.pathname].includes(url.pathname)) return location.reload();
     showView(url.pathname === mapLink.pathname, open === "1" || (open === null && filters().size > 0), false);
   });
-  retry.addEventListener("click", () => refresh(filters()));
+  results.addEventListener("click", event => {
+    if (event.target.closest("[data-more-people]") && !pending) refresh(filters(), null, true);
+  });
+  retry.addEventListener("click", () => { if (!pending) refresh(filters(), null, true); });
   const url = new URL(location.href);
   const startedOnBatch = url.searchParams.has("batch");
   if (startedOnBatch || url.searchParams.has("page")) {

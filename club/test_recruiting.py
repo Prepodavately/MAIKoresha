@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from projects.models import TeamOpening
 from .models import Contribution, Membership, Profile, Project, Skill, SkillSuggestion, WorkExperience
 
 
@@ -68,6 +69,30 @@ class RecruitingTests(TestCase):
         self.assertNotContains(partial, "Борис")
         self.assertIn("X-Requested-With", partial.headers["Vary"])
         self.assertTrue(self.client.get(reverse("find_people")).context["search_open"])
+
+    def test_project_preview_rechecks_membership_visibility_and_team(self):
+        project = Project.objects.create(owner=self.profile, title="Публичная работа")
+        role = TeamOpening.objects.create(project=project, role="Дизайнер")
+        Contribution.objects.create(profile=self.profile, project=project, text="Мой вклад")
+        peer = self.reader.membership.profile
+        legacy = Project.objects.create(owner=peer, title="Работа без авторского вклада")
+        Contribution.objects.create(profile=self.profile, project=legacy, text="Проверка")
+        request = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        fragment = self.client.get(reverse("directory"), {"previews": "defer"}, **request)
+        url = reverse("person_projects", args=[self.profile.pk])
+        self.assertContains(fragment, url)
+        self.assertContains(fragment, "MAIProjects · 2")
+        self.assertNotContains(fragment, role.role)
+        self.assertContains(self.client.get(url), role.role)
+        self.assertNotContains(self.client.get(url), reverse("projects:telegram_draft", args=[role.pk]))
+        peer.member.is_active = False
+        peer.member.save(update_fields=["is_active"])
+        self.assertNotContains(self.client.get(url), legacy.title)
+        self.assertContains(self.client.get(reverse("directory"), {"previews": "defer"}, **request), "MAIProjects · 1")
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
 
     def test_group_and_year_filters_combine_with_experience_and_legacy_course(self):
         self.profile.study_group = "М8О · 2 курс"

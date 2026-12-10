@@ -12,5 +12,6 @@
       <span class="catalog-arrow" aria-hidden="true">›</span>
     </a></li>
   {% endwith %}{% empty %}<li class="no-matches">Участников с такими параметрами пока нет.</li>{% endfor %}</ul>
+  {% if people_view == "home" and not filtered and page.has_next %}<button type="button" class="button outline" data-more-people>Ещё участники</button>{% endif %}
 </details>
 {% endif %}

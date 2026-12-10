@@ -5,9 +5,10 @@
   {% include "career_summary.html" %}
   {% if profile.desired_role or result.months %}<p class="card-experience">{% if profile.desired_role %}Желаемая роль · {{ profile.desired_role }}{% endif %}{% if result.months %}{% if profile.desired_role %} · {% endif %}Опыт {{ result.months }} мес.{% endif %}</p>{% endif %}
   <div class="tags">{% for skill in profile.skills.all %}<span>{{ skill.name }}</span>{% endfor %}</div>
-  {% if profile.preview_projects %}<span class="team-badge">В команде проекта</span>{% endif %}
-  {% if profile.preview_projects %}<details class="project-peek"><summary>MAIProjects · {{ profile.preview_projects|length }}</summary>
-  {% for project in profile.preview_projects %}{% include "projects/compact_card.html" %}{% endfor %}</details>{% endif %}
+  {% if profile.project_count %}<span class="team-badge">В команде проекта</span>
+  <details class="project-peek"{% if defer_projects %} data-projects-url="{% url 'person_projects' profile.pk %}"{% endif %}><summary>MAIProjects · {{ profile.project_count }}</summary>
+    {% if defer_projects %}<div data-project-list aria-live="polite"></div>{% else %}{% include "person_project_cards.html" with projects=profile.preview_projects %}{% endif %}
+  </details>{% endif %}
 </article>{% endwith %}
 {% empty %}<div class="empty"><h3>Пока никого не нашли</h3><p>Снимите одно из условий поиска или сбросьте фильтры.</p><a class="button outline" href="{% url 'directory' %}?search=1">Сбросить фильтры</a></div>
 {% endfor %}</div>

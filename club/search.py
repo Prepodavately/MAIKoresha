@@ -193,7 +193,8 @@ def search_context(params, *, include_matches=True, member=None, apply_lens=True
         project_id = params["project"]
         projects = published_projects().filter(pk=int(project_id)) if project_id.isascii() and project_id.isdecimal() and len(project_id) <= 18 else Project.objects.none()
         people = people.filter(Q(owned_projects__in=projects) | Q(contributions__project__in=projects)).distinct()
-    if apply_lens and lens == "connections":
+    # The initial map HTML needs the selected controls. Its results arrive as a fragment.
+    if apply_lens and include_matches and lens == "connections":
         from .map_connections import browse_connections
         routes, _, _ = browse_connections(params, member)
         people = people.filter(pk__in=[path[-1] for _, _, path in routes])

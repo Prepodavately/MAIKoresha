@@ -1,4 +1,6 @@
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from collections import Counter
+
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
 
 from club.models import Contribution, LinkedAccount, Membership, Project
 from .covers import attach_cached_covers
@@ -11,7 +13,10 @@ def published_projects():
 
 
 def member_projects(member):
-    credit = Contribution.objects.filter(project_id=OuterRef("pk"), profile__member=member)
+    credit = Contribution.objects.filter(
+        project_id=OuterRef("pk"), profile__member=member, profile__member__is_active=True,
+        profile__member__user__is_active=True,
+    )
     return published_projects().filter(Q(owner__member=member) | Exists(credit))
 
 
@@ -43,6 +48,19 @@ def attach_project_cards(profiles, member):
         for pk in participants & people.keys():
             people[pk].preview_projects.append(project)
     return projects
+
+
+def attach_project_counts(profiles):
+    """Count each visible project once, including legacy owners without a credit."""
+    ids = [profile.pk for profile in profiles]
+    owned = published_projects().filter(owner_id__in=ids)
+    credits = Contribution.objects.filter(profile_id__in=ids, project__in=published_projects()).exclude(
+        profile_id=F("project__owner_id")
+    )
+    counts = Counter(dict(owned.order_by().values_list("owner_id").annotate(total=Count("pk"))))
+    counts.update(dict(credits.order_by().values_list("profile_id").annotate(total=Count("pk"))))
+    for profile in profiles:
+        profile.project_count = counts[profile.pk]
 
 
 def notice_roles(member):

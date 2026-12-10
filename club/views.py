@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
 from projects.models import TeamOpening
-from projects.recruitment import attach_project_cards, published_projects
+from projects.recruitment import attach_project_cards, attach_project_counts, published_projects
 
 from . import galaxies
 from .access import member_only
@@ -26,10 +26,13 @@ from .providers import configured
 from .search import people_params, published_profiles, search_context, with_careers, work_conditions
 
 
-def people_view_context(request, member, view, open_search=False, *, include_matches=True):
+def people_view_context(request, member, view, open_search=False, *, include_matches=True, include_credits=False):
     fragment = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     context = search_context(request.GET, include_matches=include_matches, member=member,
-                             include_choices=not fragment, include_credits=view == "directory")
+                             include_choices=not fragment, include_credits=include_credits)
+    context.update(member=member, people_view=view)
+    if fragment:
+        return context
     filters = people_params(request.GET)
     filters.pop("search", None)
     filters.pop("page", None)
@@ -42,7 +45,7 @@ def people_view_context(request, member, view, open_search=False, *, include_mat
     if context["filtered"]:
         filters["search"] = "0"
     context.update(
-        member=member, people_view=view, people_path=reverse(view), search_open=search_open,
+        people_path=reverse(view), search_open=search_open,
         open_search_url=reverse(view, query=opened), close_search_url=reverse(view, query=filters),
         people_query=(opened if search_open else filters).urlencode(),
         connection_options=options, connection_person=selected_person,
@@ -179,7 +182,7 @@ def star_card(request, member, pk):
     return JsonResponse({
         "is_staff": profile.member.user.is_staff,
         "projects": [{"id": project.pk, "title": project.title} for project in projects],
-        "html": render_to_string("star_projects.html", {"projects": profile.preview_projects}, request=request),
+        "html": render_to_string("star_projects.html", {"projects": profile.preview_projects, "member": member}, request=request),
         "career": render_to_string("career_summary.html", {"profile": profile, "show_help": True}),
         "logo": static(job.company["logo"]) if job and job.company.get("logo") else "",
         **galaxies.relationships(Profile.objects.filter(member=member).first(), profile),
@@ -191,11 +194,28 @@ def star_card(request, member, pk):
 def directory(request, member, open_search=False):
     if not profile_complete(member):
         return redirect("complete_profile")
-    context = people_view_context(request, member, "directory", open_search=open_search)
-    attach_project_cards((row["person"] for row in context["matches"]), member)
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+    fragment = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    defer = fragment and request.GET.get("previews") == "defer"
+    context = people_view_context(request, member, "directory", open_search=open_search, include_credits=not defer)
+    people = [row["person"] for row in context["matches"]]
+    if defer:
+        attach_project_counts(people)
+        context["defer_projects"] = True
+    else:
+        attach_project_cards(people, member)
+        for profile in people:
+            profile.project_count = len(profile.preview_projects)
+    if fragment:
         return render(request, "directory_results.html", context)
     return render(request, "directory.html", context)
+
+
+@member_only
+@require_http_methods(["GET"])
+def person_projects(request, member, pk):
+    profile = get_object_or_404(Profile.objects.active(), pk=pk)
+    attach_project_cards([profile], member)
+    return render(request, "person_project_cards.html", {"projects": profile.preview_projects, "member": member})
 
 
 @member_only
