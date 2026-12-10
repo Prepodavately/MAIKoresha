@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b0c10">
   <title>{% block title %}MAIKoresha{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'club.css' %}?v=mobile-auth">
+  <link rel="stylesheet" href="{% static 'club.css' %}?v=profile-width">
   {% if user.is_authenticated and not layout_preview %}<script src="{% static 'avatar-fallback.js' %}?v=spotlight-banner" defer></script>{% endif %}
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'glass.css' %}?v=app-picker">

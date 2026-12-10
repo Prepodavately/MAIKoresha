@@ -141,6 +141,7 @@ h3 { font-size: 1.7rem; letter-spacing: -.025em; }
 .avatar-choices label:has(:checked) { background:#ffffff18; }
 .avatar-choices img { width:28px; height:28px; border-radius:50%; object-fit:cover; }
 .photo-file { display:grid; gap:.45rem; margin-bottom:.35rem; }
+.photo-file input[type=file] { min-width:0; max-width:100%; }
 .avatar.big { width: 76px; height: 76px; font-size: 2rem; }
 .tags { gap: .4rem; margin-top: 1rem; }
 .tags span { font-size: .87rem; padding: .2rem .65rem; background: #222225; color: #e1e1e5; border-radius: 99px; }

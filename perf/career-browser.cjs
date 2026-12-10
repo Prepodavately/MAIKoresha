@@ -22,7 +22,13 @@ async function check(browser, fixture) {
   }
   const go = (tab, path) => tab.goto(origin + path);
   const save = async tab => {
-    await Promise.all([tab.waitForNavigation(), tab.getByRole("button", {name: "Сохранить", exact: true}).click()]);
+    const form = tab.locator("#editor-form");
+    const invalid = await form.locator(":invalid").evaluateAll(fields => fields.map(field => field.name));
+    assert.deepEqual(invalid, [], "Invalid editor fields");
+    await Promise.all([
+      tab.waitForNavigation({waitUntil: "domcontentloaded"}),
+      tab.locator("button[form=editor-form]").click(),
+    ]);
     assert.equal(await tab.locator(".errorlist").count(), 0);
   };
   const addJob = page.getByRole("link", {name: "Добавить место работы", exact: true});
@@ -35,7 +41,7 @@ async function check(browser, fixture) {
     assert.ok(await addJob.evaluate(link => link === document.activeElement));
   }
   const fits = async tab => assert.ok(await tab.evaluate(() =>
-    document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow at " + width);
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth), "Horizontal overflow at " + width);
   const card = other.locator('#directory-results [data-person="' + owner + '"]');
   async function find(params, expected = true) {
     const query = new URLSearchParams([["q", String(width)], ["search", "0"], ...params]);
@@ -68,6 +74,7 @@ async function check(browser, fixture) {
     assert.match(await other.locator(".career-statuses").innerText(), /Ищу стажировку/);
 
     await go(page, editorPath);
+    await fits(page);
     const profileName = page.locator('[name=name]');
     await profileName.fill(name + " черновик");
     const navigations = [];
