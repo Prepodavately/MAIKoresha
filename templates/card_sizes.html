@@ -1,6 +1,6 @@
-<fieldset class="card-sizes">
+<fieldset class="card-sizes"{% if project_sizes %} data-card-size-key="mai.projects.cardSize"{% endif %}>
 <legend class="visually-hidden">Размер карточек</legend>
-<label><input type="radio" name="card-size" value="compact"><span>Компактные</span></label>
-<label><input type="radio" name="card-size" value="medium" checked><span>Средние</span></label>
-<label><input type="radio" name="card-size" value="large"><span>Крупные</span></label>
+<label><input type="radio" name="card-size" value="compact"{% if project_sizes %} checked{% endif %}><span>Компактные</span></label>
+<label><input type="radio" name="card-size" value="medium"{% if not project_sizes %} checked{% endif %}><span>{% if project_sizes %}Большие{% else %}Средние{% endif %}</span></label>
+{% if not project_sizes %}<label><input type="radio" name="card-size" value="large"><span>Крупные</span></label>{% endif %}
 </fieldset>

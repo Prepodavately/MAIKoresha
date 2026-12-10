@@ -7,6 +7,7 @@ function createStarCard(stage, selectProject, openCircle) {
   const connections = card.querySelector(".card-connections");
   const career = card.querySelector(".card-career");
   const logo = card.querySelector(".company-logo");
+  const adminBadge = card.querySelector(".admin-badge");
   let request;
   let selected, pinned, timer, hoverTimer;
   const closeButton = card.querySelector(".card-close");
@@ -64,6 +65,7 @@ function createStarCard(stage, selectProject, openCircle) {
       if (data.logo) logo.src = data.logo;
       projects.innerHTML = data.html;
       relations.replaceChildren();
+      adminBadge.hidden = !data.is_staff;
       card.querySelector(".team-badge").hidden = !data.projects.length;
       for (const project of data.shared || []) {
         relations.append(action("Общий проект · " + project.title, () => selectProject(String(project.id))));
@@ -108,6 +110,7 @@ function createStarCard(stage, selectProject, openCircle) {
     career.replaceChildren();
     logo.hidden = true;
     logo.removeAttribute("src");
+    adminBadge.hidden = true;
     card.querySelector(".card-group").textContent = p.region.startsWith("alumni:") ?
       [p.region.split(":")[1] ? "Выпускник " + p.region.split(":")[1] : "Выпускник · Год выпуска не указан", p.group].filter(Boolean).join(" · ") :
       p.group || "Группа не указана";

@@ -28,6 +28,21 @@ class GalaxyMapTests(TestCase):
         page = self.client.get(reverse("star_page"), {"region": person["region"]})
         self.assertEqual(page.json()["people"], [person])
 
+    def test_admin_badge_is_shown_on_member_profile_and_map_preview(self):
+        viewer = self.person("Участник")
+        admin = self.person("Администратор")
+        admin.member.user.is_staff = True
+        admin.member.user.save(update_fields=["is_staff"])
+        project = Project.objects.create(owner=admin, title="Портал")
+        self.client.force_login(viewer.member.user)
+
+        badge = '<span class="admin-badge">Админ</span>'
+        self.assertContains(self.client.get(reverse("person", args=[admin.pk])), badge)
+        self.assertNotContains(self.client.get(reverse("person", args=[viewer.pk])), badge)
+        self.assertNotContains(self.client.get(reverse("projects:detail", args=[project.pk])), badge)
+        self.assertTrue(self.client.get(reverse("star_card", args=[admin.pk])).json()["is_staff"])
+        self.assertFalse(self.client.get(reverse("star_card", args=[viewer.pk])).json()["is_staff"])
+
     def test_connections_without_shared_project_and_empty_states(self):
         viewer = self.person("Viewer", "М8О-101Б-26")
         selected = self.person("Coauthor", "М8О-202Б-25")

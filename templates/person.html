@@ -11,7 +11,12 @@
 <a class="text-link" href="{% url 'graduate_showcase' 'map' %}">Путь от Саввы на карте</a>
 {% elif demo_profile %}<p class="muted">Демопрофиль · места работы, навыки и роли в учебных демопроектах приведены для примера.</p>{% endif %}
 {% if profile.is_graduate %}<p class="muted">{% if profile.graduation_year %}Выпускник {{ profile.graduation_year }}{% else %}Выпускник МАИ · Год выпуска не указан{% endif %}</p>{% else %}{% include "group_info.html" with group=profile.group_info %}{% endif %}
-{% if profile.in_project %}<a class="team-badge" href="#profile-projects">В команде проекта</a>{% endif %}
+{% if profile.member.user.is_staff or profile.in_project %}
+<div class="member-badges">
+  {% if profile.member.user.is_staff %}<span class="admin-badge">Админ</span>{% endif %}
+  {% if profile.in_project %}<a class="team-badge" href="#profile-projects">В команде проекта</a>{% endif %}
+</div>
+{% endif %}
 {% if profile.desired_role %}<p>Желаемая роль — {{ profile.desired_role }}</p>{% endif %}
 {% include "workplaces.html" with jobs=profile.public_jobs %}
 {% if graduate_portfolio %}<section><h2>Образование</h2>

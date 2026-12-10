@@ -1,3 +1,7 @@
-{% with image=project.cover_url %}{% if image %}
+{% if layout_preview == "detail" %}
+<div class="project-cover" aria-hidden="true">{% include "projects/preview_photo.html" with field="detail_file" ratio="2:1" only %}</div>
+{% else %}
+{% firstof image_url project.cover_url as image %}{% if image %}
 <div class="project-cover" aria-hidden="true"><img src="{{ image }}" width="640" height="320" alt="" loading="lazy" decoding="async"></div>
-{% endif %}{% endwith %}
+{% endif %}
+{% endif %}

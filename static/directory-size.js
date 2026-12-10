@@ -1,7 +1,7 @@
 (() => {
   const choices = document.querySelectorAll('input[name="card-size"]');
-  const key = "mai.people.cardSize";
   for (const choice of choices) {
+    const key = choice.closest(".card-sizes")?.dataset.cardSizeKey || "mai.people.cardSize";
     try {
       if (localStorage.getItem(key) === choice.value) choice.checked = true;
     } catch { /* The controls also work without storage. */ }

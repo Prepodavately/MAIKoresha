@@ -1,7 +1,12 @@
-.team-badge { display:inline-flex; align-items:center; gap:.38em; margin:.35rem 0; padding:.24em .7em; border:1px solid #89dccb3d;
-  border-radius:99px; background:#64daba12; color:#b0e8d9; font:550 .73rem/1.4 var(--sans); white-space:nowrap; }
-.team-badge::before { content:""; width:.42em; height:.42em; border-radius:50%; background:#8ddbc8; }
-.team-badge[hidden] { display:none; }
+.member-badges { display:flex; flex-wrap:wrap; align-items:center; column-gap:.5rem; }
+.team-badge,.admin-badge { display:inline-flex; align-items:center; gap:.38em; block-size:1.5rem; margin:.35rem 0; padding-inline:.7em;
+  border:1px solid transparent; border-radius:99px; font:550 .73rem/1.4 var(--sans); white-space:nowrap; }
+.team-badge { border-color:#89dccb3d; background:#64daba12; color:#b0e8d9; }
+.admin-badge { border-color:#f6cb7980; background:linear-gradient(125deg,#d9a64a,#ffdfa0 52%,#cb923b); color:#2d1c08; }
+.team-badge::before,.admin-badge::before { content:""; width:.42em; height:.42em; border-radius:50%; }
+.team-badge::before { background:#8ddbc8; }
+.admin-badge::before { background:#704418; }
+.team-badge[hidden],.admin-badge[hidden] { display:none; }
 .group-info { color:var(--muted); font-size:.9rem; line-height:1.55; margin:.5rem 0; }
 .group-options { grid-column:1/-1; font-size:.82rem; }
 .group-options summary { cursor:pointer; }
@@ -21,6 +26,7 @@
   to { opacity:1; transform:translateY(0); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .star-card .admin-badge:not([hidden]) { animation:glass-appear .2s ease-out both; }
   @view-transition { navigation:auto; }
   ::view-transition-group(root) { animation-duration:180ms; }
   .mast nav a[aria-current="page"] { view-transition-name:current-tab; }

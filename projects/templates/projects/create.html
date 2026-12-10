@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Создать проект · МАИ Projects{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{% static 'project-wizard.css' %}?v=site-preview">
+<script defer src="{% static 'project-wizard.js' %}?v=site-preview"></script>
+{% endblock %}
+{% block body_class %}projects-page{% endblock %}
+{% block content %}
+<div class="editor project-wizard">
+  <header class="wizard-header">
+    <h1>Создать проект</h1>
+    <a class="text-link" href="{{ cancel_url }}">Отмена</a>
+  </header>
+  <div class="wizard-progress" hidden>
+    <p class="muted" aria-live="polite"></p>
+    <progress class="visually-hidden" max="7" value="1" aria-label="Шаг создания проекта"></progress>
+    <div class="wizard-progress-track" aria-hidden="true"><span></span></div>
+  </div>
+  <form method="post" enctype="multipart/form-data" id="project-wizard" class="edit-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% if request.FILES %}<p class="wizard-upload-note" role="status">После проверки формы нужно заново выбрать фотографии, которые вы хотите загрузить.</p>{% endif %}
+    <section class="wizard-step" data-step="basics">
+      <h2 tabindex="-1">Название и описание</h2>
+      {% include "projects/wizard_field.html" with field=form.title only %}
+      {% include "projects/wizard_field.html" with field=form.description only %}
+    </section>
+    <section class="wizard-step" data-step="stack">
+      <h2 tabindex="-1">Стек проекта</h2>
+      <fieldset class="field">
+        <legend>Технологии</legend>
+        {{ form.technologies.errors }}
+        <input type="hidden" name="technologies_present" value="1">
+        {% regroup form.technologies by data.value.instance.category as groups %}
+        {% for group in groups %}
+        <details class="skill-group">
+          <summary>{{ group.grouper }}</summary>
+          <div class="pick-skills">{% for option in group.list %}<label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}</div>
+        </details>
+        {% endfor %}
+        <a class="text-link" target="_blank" rel="noopener" href="{% url 'suggest_skill' %}">Предложить навык</a>
+      </fieldset>
+    </section>
+    <section class="wizard-step" data-step="team">
+      <h2 tabindex="-1">Участники и их вклад</h2>
+      <fieldset class="wizard-row">
+        <legend>{{ owner.name }} · вы</legend>
+        {% include "projects/wizard_field.html" with field=form.owner_role only %}
+        {% include "projects/wizard_field.html" with field=form.contribution only %}
+      </fieldset>
+      <div data-repeatable>
+        {{ contributors.management_form }}{{ contributors.non_form_errors }}
+        <div data-rows>{% for contributor in contributors %}{% include "projects/contributor_fields.html" %}{% endfor %}</div>
+        <template>{% include "projects/contributor_fields.html" with contributor=contributors.empty_form %}</template>
+        <button type="button" class="button outline" data-add-row hidden>Добавить участника</button>
+      </div>
+    </section>
+    <section class="wizard-step" data-step="links">
+      <h2 tabindex="-1">Ссылки</h2>
+      {% include "projects/wizard_field.html" with field=form.result_url only %}
+      {% include "projects/wizard_field.html" with field=form.repository_url only %}
+    </section>
+    <section class="wizard-step" data-step="photos">
+      <h2 tabindex="-1">Фотографии</h2>
+      <section class="wizard-layout-preview" aria-labelledby="photo-preview-title" hidden>
+        <h3 id="photo-preview-title">Как будут выглядеть обложки</h3>
+        <div class="wizard-preview-samples">
+          <section aria-labelledby="preview-catalog-title">
+            <h4 id="preview-catalog-title">Каталог</h4>
+            <div class="wizard-preview-viewport">
+              <iframe data-preview-page="catalog" data-src="{% url 'projects:creation_preview' 'catalog' %}"
+                      title="Предпросмотр каталога" sandbox="allow-same-origin" tabindex="-1" inert></iframe>
+            </div>
+          </section>
+          <section aria-labelledby="preview-project-title">
+            <h4 id="preview-project-title">Открытый проект</h4>
+            <div class="wizard-preview-viewport">
+              <iframe data-preview-page="detail" data-src="{% url 'projects:creation_preview' 'detail' %}"
+                      title="Предпросмотр открытого проекта" sandbox="allow-same-origin" tabindex="-1" inert></iframe>
+            </div>
+          </section>
+        </div>
+      </section>
+      {% include "projects/wizard_field.html" with field=form.cover_file only %}
+      {% include "projects/wizard_field.html" with field=form.detail_file only %}
+      {% include "projects/wizard_field.html" with field=form.spotlight_file only %}
+    </section>
+    <section class="wizard-step" data-step="recruiting">
+      <h2 tabindex="-1">Набор в команду</h2>
+      <p class="muted">Укажите открытые роли и нужные навыки или перейдите к проверке без набора.</p>
+      <div data-repeatable>
+        {{ openings.management_form }}{{ openings.non_form_errors }}
+        <div data-rows>{% for opening in openings %}{% include "projects/opening_fields.html" with wizard=True %}{% endfor %}</div>
+        <template>{% include "projects/opening_fields.html" with opening=openings.empty_form wizard=True %}</template>
+        <button type="button" class="button outline" data-add-row hidden>Добавить роль</button>
+      </div>
+    </section>
+    <section class="wizard-step" data-step="review">
+      <h2 tabindex="-1">Проверка перед публикацией</h2>
+      <noscript><p class="muted">Проверьте заполненные поля выше перед публикацией.</p></noscript>
+      <div id="project-review" data-owner="{{ owner.name }}"></div>
+    </section>
+    <div class="form-foot wizard-actions">
+      <button class="button outline" type="button" data-back hidden>Назад</button>
+      <button class="button" type="button" data-next hidden>Далее</button>
+      <button class="button" type="submit">Опубликовать проект</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

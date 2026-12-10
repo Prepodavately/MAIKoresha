@@ -1,8 +1,9 @@
-<fieldset class="opening-fields"><legend>Роль в проекте</legend>
+<fieldset class="opening-fields"{% if wizard %} data-repeat-row{% endif %}><legend>Роль в проекте</legend>
   {% for hidden in opening.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}{{ opening.non_field_errors }}
   <div class="field">{{ opening.role.label_tag }}{{ opening.role }}{{ opening.role.errors }}</div>
   <details class="skill-group"><summary>Нужные навыки</summary>
     {% regroup opening.skills by data.value.instance.category as groups %}{% for group in groups %}<details class="skill-group"><summary>{{ group.grouper }}</summary><div class="pick-skills">{% for option in group.list %}<label>{{ option.tag }}{{ option.choice_label }}</label>{% endfor %}</div></details>{% endfor %}
   </details>{{ opening.skills.errors }}
   {% if opening.instance.pk %}<label>{{ opening.closed }} {{ opening.closed.label }}</label>{% endif %}
+  {% if wizard %}<span hidden>{{ opening.DELETE }}</span><button type="button" class="text-link" data-remove-row hidden>Убрать роль</button>{% endif %}
 </fieldset>

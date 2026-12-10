@@ -157,10 +157,18 @@ class ProfileCompletionForm(ProfileForm):
 
 
 class ProjectForm(forms.ModelForm):
-    cover_file = forms.FileField(label="Своя обложка", required=False,
-        help_text="До 5 МБ. Загруженная обложка заменит превью репозитория.",
+    cover_file = forms.FileField(label="Фото для карточки в каталоге · 1:1", required=False,
+        help_text="До 5 МБ. Изображение обрезается по центру до квадрата.",
+        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp,image/gif"}))
+    detail_file = forms.FileField(label="Фото внутри проекта · 2:1", required=False,
+        help_text="До 5 МБ. Изображение обрезается по центру до формата 2:1.",
+        widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp,image/gif"}))
+    spotlight_file = forms.FileField(label="Фото для «В центре внимания» · 32:9", required=False,
+        help_text="До 5 МБ. Изображение обрезается по центру до формата 32:9.",
         widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp,image/gif"}))
     remove_cover = forms.BooleanField(label="Убрать свою обложку и использовать превью репозитория", required=False)
+    remove_detail_image = forms.BooleanField(label="Убрать отдельное фото внутри проекта", required=False)
+    remove_spotlight = forms.BooleanField(label="Убрать фото для «В центре внимания»", required=False)
     contribution = forms.CharField(
         label="Мой вклад", max_length=Contribution._meta.get_field("text").max_length,
         widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Какую часть работы сделали лично вы?"}),
@@ -168,7 +176,8 @@ class ProjectForm(forms.ModelForm):
 
     class Meta:
         model = Project
-        fields = ["title", "description", "technologies", "contribution", "result_url", "repository_url", "cover_file", "remove_cover"]
+        fields = ["title", "description", "technologies", "contribution", "result_url", "repository_url",
+                  "cover_file", "remove_cover", "detail_file", "remove_detail_image", "spotlight_file", "remove_spotlight"]
         help_texts = {"repository_url": "GitHub или GitLab.com. Если в публичном репозитории есть обложка или скриншот, клуб сможет использовать их для карточки."}
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3, "placeholder": "Что делает проект и для кого?"}),
@@ -181,6 +190,10 @@ class ProjectForm(forms.ModelForm):
         self.fields["technologies"].queryset = Skill.objects.order_by("category", "name")
         if not self.instance.pk or not hasattr(self.instance, "cover"):
             self.fields.pop("remove_cover")
+        if not self.instance.pk or not hasattr(self.instance, "detail_image"):
+            self.fields.pop("remove_detail_image")
+        if not self.instance.pk or not hasattr(self.instance, "spotlight"):
+            self.fields.pop("remove_spotlight")
 
     def clean_repository_url(self):
         value = self.cleaned_data["repository_url"]
@@ -190,16 +203,29 @@ class ProjectForm(forms.ModelForm):
             raise forms.ValidationError("Укажите ссылку на репозиторий GitHub или GitLab.com.")
         return repository_url(value)
 
-    def clean_cover_file(self):
-        upload = self.cleaned_data.get("cover_file")
+    def clean_project_image(self, field, size):
+        upload = self.cleaned_data.get(field)
         if upload:
             if upload.size > MAX_BYTES:
                 raise forms.ValidationError("Выберите обложку размером до 5 МБ.")
-            return webp(upload, (640, 320))
+            return webp(upload, size)
         return None
+
+    def clean_cover_file(self):
+        return self.clean_project_image("cover_file", (640, 640))
+
+    def clean_detail_file(self):
+        return self.clean_project_image("detail_file", (960, 480))
+
+    def clean_spotlight_file(self):
+        return self.clean_project_image("spotlight_file", (1536, 432))
 
     def clean_result_url(self):
         value = self.cleaned_data["result_url"]
         if value and urlsplit(value).scheme not in {"https", "http"}:
             raise forms.ValidationError("Укажите ссылку, начинающуюся с https:// или http://.")
         return value
+
+
+class ProjectCreationForm(ProjectForm):
+    owner_role = forms.CharField(label="Моя роль", max_length=100, required=False)

@@ -9,18 +9,20 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.vary import vary_on_headers
 from django.views.decorators.http import require_GET, require_POST, require_http_methods, require_safe
 
-from club.models import Contribution, Membership, Profile
 from club.demo_portfolio import ARCHIVE, COURSE, GRADUATE
+from club.models import Contribution, Membership, Profile, Project
 from club.thumbnails import digest, private_webp
 from club.views import member_only
-from .covers import attach_cached_covers, cover_version, repository_thumbnail, request_repository_cover
+from .covers import attach_cached_covers, cover_version, repository_thumbnail, repository_url, request_repository_cover
 from .forms import TeamMemberForm
-from .models import ProjectCover, TeamOpening
+from .models import ProjectCover, ProjectDetailImage, ProjectSpotlight, TeamOpening
 from .recruitment import notice_roles, project_cards, published_projects, recruitment_feed
-from .search import gallery_search
+from .search import SORT_OPTIONS, gallery_search
 
 
 @member_only
@@ -67,13 +69,51 @@ def gallery(request, member, mine=False):
             project.archived_portfolio = project.public_portfolio and project.title == ARCHIVE
     attach_cached_covers(page)
     if not (fragment or mine or collection or context["search_open"] or request.GET.get("before")):
-        context["spotlight"] = next((project for project in page if project.cover_url), page[0] if page else None)
-    context.update(mine=mine, member=member, collection=collection,
-                   gallery_url=reverse("projects:mine" if mine else "projects:index"))
+        featured = list(projects.order_by("?")[:8])
+        attach_cached_covers(featured)
+        banners = dict(ProjectSpotlight.objects.filter(project_id__in=[project.pk for project in featured])
+                       .values_list("project_id", "digest"))
+        context["featured_projects"] = [
+            (project, reverse("projects:spotlight_image", args=[project.pk, banners[project.pk]])
+             if project.pk in banners else project.cover_url)
+            for project in featured
+        ]
+    gallery_url = reverse("projects:mine" if mine else "projects:index")
+    filter_options = {}
+    if collection:
+        filter_options["collection"] = collection
+    if context["gallery_sort"] != "date":
+        filter_options["sort"] = context["gallery_sort"]
+    context.update(mine=mine, member=member, collection=collection, gallery_url=gallery_url,
+                   open_filters_url=gallery_url + "?" + urlencode({"search": "1", **filter_options}),
+                   close_filters_url=gallery_url + ("?" + urlencode(filter_options) if filter_options else ""))
     template = "projects/gallery.html"
     if fragment:
         template = "projects/gallery_results.html"
     return render(request, template, context)
+
+
+@member_only
+@require_safe
+@never_cache
+@xframe_options_sameorigin
+def creation_preview(request, member, mode):
+    if mode not in {"catalog", "detail"}:
+        raise Http404
+    owner = get_object_or_404(Profile, member=member)
+    project = Project(pk=0, owner=owner, title="Название проекта", description="Описание проекта")
+    context = {"layout_preview": mode, "project": project, "own": True, "defer_catalog": True}
+    if mode == "detail":
+        return render(request, "projects/detail.html", context)
+    existing = published_projects().order_by("-pk")
+    neighbors = list(existing[:2])
+    attach_cached_covers(neighbors)
+    gallery_url = reverse("projects:index")
+    context.update(projects=[project, *neighbors], featured_projects=[(project, "")],
+                   gallery_url=gallery_url, open_filters_url=gallery_url + "?search=1", close_filters_url=gallery_url,
+                   project_count=existing.count() + 1,
+                   gallery_sort="date", sort_options=SORT_OPTIONS)
+    return render(request, "projects/gallery.html", context)
 
 
 @member_only(image=True)
@@ -89,6 +129,15 @@ def cover(request, member, pk, version):
             return private_webp(request, digest(data), data)
         return HttpResponse(status=404)
     raise Http404
+
+
+@member_only(image=True)
+@require_safe
+def uploaded_project_image(request, member, pk, version, image_model):
+    images = image_model.objects.filter(project__in=published_projects(), project_id=pk, digest=version)
+    if not images.exists():
+        raise Http404
+    return private_webp(request, version, lambda: images.values_list("image", flat=True).first())
 
 
 @member_only
@@ -110,13 +159,22 @@ def detail(request, member, pk):
     credits = Contribution.objects.filter(
         profile__member__is_active=True, profile__member__user__is_active=True,
     ).select_related("profile")
-    project = get_object_or_404(project_cards(member).prefetch_related(Prefetch("contributions", queryset=credits)), pk=pk)
+    projects = project_cards(member).select_related("detail_image").defer("detail_image__image")
+    project = get_object_or_404(projects.prefetch_related(Prefetch("contributions", queryset=credits)), pk=pk)
     own = project.owner.member_id == member.pk
+    result_repository = repository_url(project.result_url)
+    github_url = next((url for url in (project.repository, result_repository) if url.startswith("https://github.com/")), "")
     public_portfolio = (settings.DEMO_MODE and project.title in (COURSE, ARCHIVE)
                         and project.owner.member.user.username == GRADUATE)
     return render(request, "projects/detail.html", {
         "public_portfolio": public_portfolio, "archived_portfolio": public_portfolio and project.title == ARCHIVE,
         "project": project, "own": own, "member": member, "team_form": TeamMemberForm(project) if own and edit_team else None,
+        "github_url": github_url,
+        "show_repository_link": bool(project.repository_url and project.repository_url != project.result_url
+                                     and (not github_url or project.repository != github_url)),
+        "show_result_link": bool(project.result_url and (not github_url or result_repository != github_url)),
+        "detail_image_url": reverse("projects:detail_image", args=[project.pk, project.detail_image.digest])
+        if hasattr(project, "detail_image") else "",
     })
 
 

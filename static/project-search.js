@@ -5,6 +5,8 @@
   const reset = document.getElementById("project-search-reset");
   const count = document.getElementById("project-count");
   const scopeLinks = document.querySelectorAll("[data-project-scope]");
+  const sortLinks = document.querySelectorAll("[data-project-sort-link]");
+  const sort = form.elements.sort;
   let pending;
   let timer;
   const observer = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
@@ -71,11 +73,18 @@
     }
     reset.hidden = !["q", "skill", "recruiting"].some(key => url.searchParams.has(key));
     for (const link of scopeLinks) link.search = url.search;
+    for (const link of sortLinks) {
+      const target = new URL(link.href);
+      if (sort.value === "date") target.searchParams.delete("sort");
+      else target.searchParams.set("sort", sort.value);
+      link.href = target;
+    }
     results.setAttribute("aria-busy", "true");
     timer = setTimeout(() => refresh(url, controller), delay);
   }
 
   form.elements.q.addEventListener("input", () => schedule(160));
+  sort.addEventListener("change", () => schedule(0));
   results.addEventListener("click", event => {
     if (event.target.closest("[data-more-projects]") && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();

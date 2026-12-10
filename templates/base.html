@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#0b0c10">
   <title>{% block title %}Мои кореша{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'club.css' %}?v=careers-storefront">
-  <script src="{% static 'avatar-fallback.js' %}?v=storefront-cover" defer></script>
+  {% if not layout_preview %}<script src="{% static 'avatar-fallback.js' %}?v=spotlight-banner" defer></script>{% endif %}
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'glass.css' %}?v=wordmarks">
   <link rel="stylesheet" href="{% static 'recruitment.css' %}?v=bell">
-  <link rel="stylesheet" href="{% static 'motion.css' %}">
-  <script defer src="{% static 'project-peek.js' %}?v=bell"></script>
+  <link rel="stylesheet" href="{% static 'motion.css' %}?v=badge-reveal">
+  {% if not layout_preview %}<script defer src="{% static 'project-peek.js' %}?v=bell"></script>
   {% if request.club_member %}<script defer src="{% static 'notifications.js' %}?v=deferred"></script>{% endif %}
   <script defer src="{% static 'glass.js' %}"></script>
-  {% if account_tab %}<script defer src="{% static 'settings-search.js' %}"></script>{% endif %}
+  {% if account_tab %}<script defer src="{% static 'settings-search.js' %}"></script>{% endif %}{% endif %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <svg aria-hidden="true" class="glass-defs" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -33,7 +33,7 @@
     </div>
     {% if user.is_authenticated %}
       <nav class="liquid" aria-label="Навигация {{ active_product.name }}">
-      {% if active_product.namespace == 'projects' %}<a data-project-scope href="{% url 'projects:index' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if request.resolver_match.url_name == 'index' %}aria-current="page"{% endif %}>Все проекты</a><a data-project-scope href="{% url 'projects:mine' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if mine %}aria-current="page"{% endif %}>Мои проекты</a>
+      {% if active_product.namespace == 'projects' %}<a data-project-scope href="{% url 'projects:index' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if request.resolver_match.url_name == 'index' or layout_preview == 'catalog' %}aria-current="page"{% endif %}>Все проекты</a><a data-project-scope href="{% url 'projects:mine' %}{% if search_open %}?{{ request.GET.urlencode }}{% endif %}" {% if mine %}aria-current="page"{% endif %}>Мои проекты</a>
       {% else %}<a data-people-view {% if people_view == 'home' %}aria-current="page"{% endif %} href="{% url 'home' %}{% if people_query %}?{{ people_query }}{% endif %}">Карта</a><a data-people-view id="nav-directory" {% if people_view == 'directory' %}aria-current="page"{% endif %} href="{% url 'directory' %}{% if people_query %}?{{ people_query }}{% endif %}">Каталог</a>{% endif %}
       {% if user.is_staff %}<a href="{% url 'admin:index' %}">Админка</a>{% endif %}
       </nav>
@@ -41,7 +41,7 @@
       {% if account_tab %}
       <button type="button" id="club-search" class="search-trigger liquid" aria-label="Поиск по настройкам" title="Поиск по настройкам" aria-haspopup="dialog" aria-controls="settings-search">
       {% elif active_product.namespace == 'projects' %}
-      <a id="club-search" class="search-trigger liquid" href="{% if gallery_url %}{{ gallery_url }}{% else %}{% url 'projects:index' %}{% endif %}{% if not search_open %}?search=1{% if collection %}&amp;collection={{ collection }}{% endif %}{% endif %}" aria-label="Поиск проектов" title="Поиск проектов"{% if gallery_url %} aria-controls="project-search" aria-expanded="{{ search_open|yesno:'true,false' }}"{% endif %}>
+      <a id="club-search" class="search-trigger liquid" href="{% if search_open and close_filters_url %}{{ close_filters_url }}{% elif open_filters_url %}{{ open_filters_url }}{% else %}{% url 'projects:index' %}?search=1{% endif %}" aria-label="Поиск проектов" title="Поиск проектов"{% if gallery_url %} data-project-sort-link aria-controls="project-search" aria-expanded="{{ search_open|yesno:'true,false' }}"{% endif %}>
       {% else %}
       <a id="club-search" class="search-trigger liquid" href="{% if search_open %}{{ close_search_url }}{% elif open_search_url %}{{ open_search_url }}{% else %}{% url 'home' %}?search=1{% endif %}" aria-label="Поиск участников" title="Поиск участников"{% if people_view %} aria-controls="map-search" aria-expanded="{{ search_open|yesno:'true,false' }}" data-filtered="{{ filtered|yesno:'true,false' }}"{% endif %}>
       {% endif %}
@@ -59,7 +59,7 @@
   {% if account_tab %}{% include "settings_search.html" %}{% endif %}
   <main id="main" class="shell">
     {% if account_tab %}<div class="account-layout">{% include "account_tabs.html" %}<div class="account-content">{% endif %}
-    {% if messages %}<div class="notices" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+    {% if messages and not layout_preview %}<div class="notices" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
     {% block content %}{% endblock %}
     {% if account_tab %}</div></div>{% endif %}
   </main>

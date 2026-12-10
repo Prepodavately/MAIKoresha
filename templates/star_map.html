@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="{% static 'card-size.css' %}"><script defer src="{% static 'directory-size.js' %}"></script>
 <link rel="stylesheet" href="{% static 'star-map.css' %}?v=career">
 <script defer src="{% static 'galaxy-loader.js' %}?v=shared-views"></script>
-<script defer src="{% static 'star-card.js' %}?v=career"></script>
+<script defer src="{% static 'star-card.js' %}?v=career-admin"></script>
 <script defer src="{% static 'map-connections.js' %}?v=graduate-example"></script>
 <script defer src="{% static 'sky-background.js' %}?v=1"></script>
 <script defer src="{% static 'territories.js' %}?v=3"></script>
@@ -30,9 +30,12 @@
 <section hidden class="star-card liquid" id="star-card" role="dialog" aria-labelledby="card-name">
   <button type="button" class="card-close" aria-label="Закрыть карточку">×</button>
   <h2><span id="card-name"></span> <img class="company-logo" width="24" height="24" alt="" hidden></h2><p class="card-group"></p>
+  <div class="member-badges">
+    <span class="admin-badge" hidden>Админ</span>
+    <span class="team-badge" hidden>В команде проекта</span>
+  </div>
   <div class="card-career"></div>
   <button type="button" class="button outline card-circle">Как познакомиться</button>
-  <span class="team-badge" hidden>В команде проекта</span>
   <details class="card-connections"><summary>Что вас связывает</summary><div class="card-relations" aria-live="polite"></div></details>
   <div class="card-skills" aria-label="Навыки"></div>
   <div class="card-projects"></div>

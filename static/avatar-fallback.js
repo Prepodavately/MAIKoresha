@@ -29,7 +29,7 @@ async function retryPendingPhoto(image, needed = () => image.isConnected) {
 }
 
 async function hideMissingPhoto(image) {
-  if (!image.matches?.(".member-photo, .card-photo, .account-photo, .project-cover img, .storefront-art img")) return;
+  if (!image.matches?.(".member-photo, .card-photo, .account-photo, .project-cover img, .storefront-art img, .spotlight-wide-image")) return;
   if (await retryPendingPhoto(image)) return;
   if (image.matches(".project-cover img")) image.parentElement.hidden = true;
   else image.hidden = true;
@@ -42,7 +42,7 @@ function showLoadedAvatar(image) {
   }
 }
 document.addEventListener("load", event => showLoadedAvatar(event.target), true);
-document.querySelectorAll("img.member-photo, .account-photo, .project-cover img, .storefront-art img").forEach(image => {
+document.querySelectorAll("img.member-photo, .account-photo, .project-cover img, .storefront-art img, .spotlight-wide-image").forEach(image => {
   if (!image.complete) return;
   if (image.naturalWidth) showLoadedAvatar(image);
   else hideMissingPhoto(image);

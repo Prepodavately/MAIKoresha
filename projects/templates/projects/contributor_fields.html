@@ -1,0 +1,9 @@
+<fieldset class="wizard-row" data-repeat-row>
+  <legend>Участник проекта</legend>
+  <span hidden>{{ contributor.DELETE }}</span>
+  {{ contributor.non_field_errors }}
+  {% include "projects/wizard_field.html" with field=contributor.profile only %}
+  {% include "projects/wizard_field.html" with field=contributor.role only %}
+  {% include "projects/wizard_field.html" with field=contributor.text only %}
+  <button type="button" class="text-link" data-remove-row hidden>Убрать участника</button>
+</fieldset>

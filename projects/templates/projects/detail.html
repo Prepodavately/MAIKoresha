@@ -1,18 +1,23 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{{ project.title }} · МАИ Projects{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'projects.css' %}">{% endblock %}
-{% block body_class %}projects-page{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'projects.css' %}?v=smooth-motion">
+{% if layout_preview %}<link rel="stylesheet" href="{% static 'project-layout-preview.css' %}">{% endif %}{% endblock %}
+{% block body_class %}projects-page{% if layout_preview %} project-layout-preview{% endif %}{% endblock %}
 {% block content %}
-<a class="crumb" href="{% url 'projects:index' %}">Все проекты</a>
-<article class="project-sheet liquid">{% include "projects/cover.html" %}<a class="project-author" href="{% url 'person' project.owner.pk %}">{{ project.owner.name }}{% if project.owner.study_group %} · {{ project.owner.study_group }}{% endif %}</a>
+<article class="project-sheet liquid">{% include "projects/cover.html" with image_url=detail_image_url %}<a class="project-author" href="{% url 'person' project.owner.pk %}">{{ project.owner.name }}{% if project.owner.study_group %} · {{ project.owner.study_group }}{% endif %}</a>
   {% if public_portfolio %}<small class="muted">Демо · по открытым данным</small>{% endif %}
   {% if archived_portfolio %}<p class="kicker">Архив · 2020</p>{% endif %}
-  <h1>{{ project.title }}</h1><p>{{ project.description|linebreaksbr }}</p>
+  <h1{% if layout_preview %} data-preview-title{% endif %}>{{ project.title }}</h1><p{% if layout_preview %} data-preview-description{% endif %}>{{ project.description|linebreaksbr }}</p>
   {% include "projects/stack.html" %}
-  {% if project.repository_url and project.repository_url != project.result_url %}{% if public_portfolio %}<a class="button" href="{{ project.repository_url }}" target="_blank" rel="noopener noreferrer">Открыть на GitHub</a>{% else %}<a class="text-link" href="{{ project.repository_url }}" target="_blank" rel="noopener noreferrer">Открыть репозиторий ↗</a>{% endif %}{% endif %}
+  {% if show_repository_link %}<a class="text-link" href="{{ project.repository_url }}" target="_blank" rel="noopener noreferrer">Открыть репозиторий ↗</a>{% endif %}
   {% if own or project.on_team %}<span class="team-badge">Вы в команде</span>{% endif %}
-  <div class="actions"><a class="button outline" href="{% url 'home' %}?project={{ project.pk }}">Команда на карте</a>{% if project.result_url %}<a class="button" href="{{ project.result_url }}" target="_blank" rel="noopener noreferrer">Открыть работу ↗</a>{% endif %}{% if own %}<a class="button outline" href="{% url 'projects:edit' project.pk %}">Редактировать</a>{% endif %}</div>
+  <div class="actions">
+    <a class="button outline" href="{% url 'home' %}?project={{ project.pk }}">Команда на карте</a>
+    {% if show_result_link %}<a class="button" href="{{ project.result_url }}" target="_blank" rel="noopener noreferrer">Открыть работу ↗</a>{% endif %}
+    {% if github_url %}<a class="button outline" href="{{ github_url }}" target="_blank" rel="noopener noreferrer">Перейти на GitHub</a>{% endif %}
+    {% if own %}<a class="button outline" href="{% url 'projects:edit' project.pk %}">Редактировать</a>{% endif %}
+  </div>
   {% if project.open_roles %}<section class="team-recruiting" id="open-roles"><h2>Ищут в команду</h2>{% for role in project.open_roles %}{% include "projects/role_card.html" %}{% endfor %}</section>{% endif %}
   {% if own and project.repository and not project.cover %}
   <form class="actions" method="post" action="{% url 'projects:refresh_cover' project.pk %}">{% csrf_token %}<button class="button outline">Обновить обложку из репозитория</button></form>
@@ -21,8 +26,14 @@
 {% if own %}<details class="project-credits" id="project-team"{% if team_form %} open{% endif %}><summary>Добавить участника в команду</summary>
 {% if team_form %}{% include "projects/team_form.html" %}
 {% else %}<a href="?team=1#project-team">Выбрать участника</a>
-<script defer src="{% static 'project-team.js' %}"></script>{% endif %}</details>{% endif %}
+{% if not layout_preview %}<script defer src="{% static 'project-team.js' %}"></script>{% endif %}{% endif %}</details>{% endif %}
 {% if project.contributions.all %}<section class="project-credits"><h2>Участники проекта</h2>
-  {% for credit in project.contributions.all %}<div class="project-credit"><a href="{% url 'person' credit.profile.pk %}">{{ credit.profile.name }}</a>{% if credit.role %}<p>{{ credit.role }}</p>{% endif %}{% if credit.text %}<p>{{ credit.text|linebreaksbr }}</p>{% endif %}</div>{% endfor %}
+  {% for credit in project.contributions.all %}
+    <div class="project-credit">
+      <a href="{% url 'person' credit.profile.pk %}">{{ credit.profile.name }}</a>
+      {% if credit.role %}<p>{{ credit.role }}</p>{% endif %}
+      {% if credit.text %}<p>{{ credit.text|linebreaksbr }}</p>{% endif %}
+    </div>
+  {% endfor %}
 </section>{% endif %}
 {% endblock %}

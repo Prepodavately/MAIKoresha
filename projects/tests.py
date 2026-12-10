@@ -1,10 +1,14 @@
 from datetime import timedelta
+from io import BytesIO
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from club.models import Contribution, Membership, Profile, Project, Skill
 from .models import TeamOpening
@@ -29,7 +33,7 @@ class ProjectsTests(TestCase):
         url = reverse("projects:index")
 
         catalog = self.client.get(url)
-        self.assertEqual(catalog.context["projects"], [legacy, old, recent])
+        self.assertEqual(catalog.context["projects"], [recent, old, legacy])
         self.assertContains(catalog, "В центре внимания")
         self.assertNotContains(catalog, recent.description)
         self.assertNotContains(catalog, "Дизайнер")
@@ -67,6 +71,131 @@ class ProjectsTests(TestCase):
         Project.objects.create(pk=high_id, owner=self.owner, title="Карта")
         before_high = self.client.get(url, {"q": "КАрТа", "before": high_id})
         self.assertNotIn(high_id, [p.pk for p in before_high.context["projects"]])
+
+    def test_featured_projects_can_come_from_beyond_the_first_catalog_page(self):
+        projects = [Project.objects.create(owner=self.owner, title=f"Проект {i}") for i in range(3)]
+        Project.objects.create(owner=self.peer, title="Скрытый проект")
+        self.peer.member.is_active = False
+        self.peer.member.save(update_fields=["is_active"])
+        url = reverse("projects:index")
+        with patch("projects.search.PAGE_SIZE", 1):
+            catalog = self.client.get(url)
+        self.assertEqual(catalog.context["projects"], [projects[-1]])
+        self.assertCountEqual([project for project, _ in catalog.context["featured_projects"]], projects)
+        self.assertContains(catalog, 'class="spotlight-card"', count=3)
+        self.assertNotContains(catalog, "Скрытый проект")
+        self.assertNotContains(self.client.get(url, {"collection": "recent"}), 'id="project-spotlight"')
+
+    def test_gallery_sort_and_recruitment_mark_across_pages(self):
+        now = timezone.now()
+        atlas = Project.objects.create(owner=self.owner, title="атлас", created_at=now - timedelta(days=3))
+        star = Project.objects.create(owner=self.owner, title="Звезда", created_at=now)
+        height = Project.objects.create(owner=self.owner, title="Высота", created_at=now - timedelta(days=1))
+        legacy = Project.objects.create(owner=self.owner, title="Горизонт", created_at=None)
+        copy = Project.objects.create(owner=self.owner, title="АТЛАС", created_at=height.created_at)
+        TeamOpening.objects.create(project=height, role="Дизайнер")
+        TeamOpening.objects.create(project=copy, role="Тестировщик")
+        TeamOpening.objects.create(project=legacy, role="Разработчик", closed=True)
+        url = reverse("projects:index")
+        cases = {
+            "date": [star, copy, height, atlas, legacy],
+            "title": [atlas, copy, height, legacy, star],
+            "recruiting": [copy, height, star, atlas, legacy],
+        }
+        with patch("projects.search.PAGE_SIZE", 2):
+            for sort, expected in cases.items():
+                with self.subTest(sort=sort):
+                    response = self.client.get(url, {"sort": sort})
+                    self.assertFalse(response.context["search_open"])
+                    projects = list(response.context["projects"])
+                    while response.context["next_query"]:
+                        response = self.client.get(url + "?" + response.context["next_query"],
+                                                   HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+                        projects.extend(response.context["projects"])
+                    self.assertEqual(projects, expected)
+
+        catalog = self.client.get(url, {"sort": "recruiting"})
+        self.assertContains(catalog, 'class="project-recruiting-mark"', count=2)
+        self.assertContains(catalog, 'value="recruiting" selected')
+        self.assertContains(catalog, 'href="/projects/?search=1&amp;sort=recruiting"')
+
+    def test_project_detail_shows_github_button_without_duplicate_repository_links(self):
+        github = "https://github.com/example/project"
+        project = Project.objects.create(owner=self.owner, title="Портал", repository_url=github, result_url=github + ".git")
+        url = reverse("projects:detail", args=[project.pk])
+        detail = self.client.get(url)
+        self.assertContains(detail, f'href="{github}" target="_blank" rel="noopener noreferrer">Перейти на GitHub</a>')
+        self.assertNotContains(detail, "Открыть работу")
+        self.assertNotContains(detail, "Открыть репозиторий")
+
+        Project.objects.filter(pk=project.pk).update(repository_url="", result_url=github)
+        self.assertContains(self.client.get(url), "Перейти на GitHub")
+
+        Project.objects.filter(pk=project.pk).update(repository_url=github, result_url="https://example.com/demo")
+        detail = self.client.get(url)
+        self.assertContains(detail, "Перейти на GitHub")
+        self.assertContains(detail, "Открыть работу")
+
+        Project.objects.filter(pk=project.pk).update(repository_url="https://gitlab.com/example/project")
+        detail = self.client.get(url)
+        self.assertNotContains(detail, "Перейти на GitHub")
+        self.assertContains(detail, "Открыть репозиторий")
+
+    def test_wizard_previews_render_site_layout_without_saving_a_project(self):
+        create = self.client.get(reverse("projects:new"))
+        for mode, marker, formats in (
+            ("catalog", 'class="storefront-tabs"', ["spotlight_file", "cover_file"]),
+            ("detail", 'class="project-sheet liquid"', ["detail_file"]),
+        ):
+            url = reverse("projects:creation_preview", args=[mode])
+            self.assertContains(create, f'data-src="{url}"')
+            preview = self.client.get(url)
+            self.assertEqual(preview.headers["X-Frame-Options"], "SAMEORIGIN")
+            self.assertContains(preview, 'class="mast"')
+            self.assertContains(preview, marker)
+            for field in formats:
+                self.assertContains(preview, f'data-photo-slot="{field}"')
+        self.assertFalse(Project.objects.exists())
+
+    def test_create_wizard_saves_team_recruitment_and_three_image_formats(self):
+        create = reverse("projects:new")
+        self.assertContains(self.client.get(create), 'data-step="review"')
+        image = BytesIO()
+        Image.new("RGB", (240, 160), "blue").save(image, "PNG")
+        fields = {
+            "title": "Атлас", "description": "Карта", "owner_role": "Дизайнер", "contribution": "Макеты",
+            "contributors-TOTAL_FORMS": 2, "contributors-INITIAL_FORMS": 0,
+            "contributors-0-profile": self.peer.pk, "contributors-0-role": "Разработчик",
+            "contributors-0-text": "Сделал поиск",
+            "contributors-1-profile": self.peer.pk, "contributors-1-DELETE": "on",
+            "openings-TOTAL_FORMS": 1, "openings-INITIAL_FORMS": 0, "openings-0-role": "Тестировщик",
+        }
+        rejected = self.client.post(create, {**fields, "contributors-0-text": ""})
+        self.assertEqual(rejected.status_code, 200)
+        self.assertTrue(rejected.context["contributors"].forms[0].errors["text"])
+        self.assertFalse(Project.objects.exists())
+
+        response = self.client.post(create, {
+            **fields,
+            "cover_file": SimpleUploadedFile("cover.png", image.getvalue()),
+            "detail_file": SimpleUploadedFile("detail.png", image.getvalue()),
+            "spotlight_file": SimpleUploadedFile("banner.png", image.getvalue()),
+        })
+        project = Project.objects.get()
+        self.assertRedirects(response, reverse("projects:detail", args=[project.pk]))
+        self.assertEqual(set(project.contributions.values_list("profile", "role", "text")), {
+            (self.owner.pk, "Дизайнер", "Макеты"), (self.peer.pk, "Разработчик", "Сделал поиск"),
+        })
+        self.assertEqual(project.openings.get().role, "Тестировщик")
+        banner = reverse("projects:spotlight_image", args=[project.pk, project.spotlight.digest])
+        self.assertContains(self.client.get(reverse("projects:index")), banner)
+        page_image = reverse("projects:detail_image", args=[project.pk, project.detail_image.digest])
+        detail = self.client.get(reverse("projects:detail", args=[project.pk]))
+        self.assertContains(detail, page_image)
+        self.assertNotContains(detail, project.cover_url)
+        for url, size in [(project.cover_url, (640, 640)), (page_image, (960, 480)), (banner, (1536, 432))]:
+            with Image.open(BytesIO(self.client.get(url).content)) as uploaded:
+                self.assertEqual(uploaded.size, size)
 
     def test_owner_loads_team_choices_when_opened(self):
         project = Project.objects.create(owner=self.owner, title="Team")

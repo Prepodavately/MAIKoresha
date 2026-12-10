@@ -1,6 +1,10 @@
 <div class="storefront-art" aria-hidden="true">
+  {% if layout_preview and project.pk == 0 %}
+    {% include "projects/preview_photo.html" with field="cover_file" ratio="1:1" only %}
+  {% else %}
   <span>{{ project.title|first|upper }}</span>
   {% with image=project.cover_url %}
     {% if image %}<img src="{{ image }}" width="640" height="320" alt=""{% if not eager %} loading="lazy"{% endif %} decoding="async">{% endif %}
   {% endwith %}
+  {% endif %}
 </div>

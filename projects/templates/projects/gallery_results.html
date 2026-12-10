@@ -2,7 +2,17 @@
   {% for project in projects %}
   <article class="project-tile">
     {% if not project.archived_portfolio %}{% include "projects/storefront_art.html" %}{% endif %}
-    <h2><a href="{% url 'projects:detail' project.pk %}">{{ project.title }}</a></h2>
+    <h2><a href="{% url 'projects:detail' project.pk %}"{% if layout_preview and project.pk == 0 %} data-preview-title{% endif %}>
+      {{ project.title }}
+      {% if project.has_open_roles %}
+      <span class="project-recruiting-mark" title="Ищут в команду">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="9" cy="8" r="3"/><path d="M3 19v-2a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v2m1-9h5m-2.5-2.5v5"/>
+        </svg>
+        <span class="visually-hidden">Ищут в команду</span>
+      </span>
+      {% endif %}
+    </a></h2>
     {% if project.public_portfolio %}<div class="portfolio-meta"><p class="muted">{% if project.archived_portfolio %}Java · 2020{% else %}{{ project.owner.name }}{% endif %}</p>
     {% if not project.archived_portfolio %}{% include "projects/stack.html" %}
     <a class="text-link" href="{{ project.repository_url }}" target="_blank" rel="noopener noreferrer">Открыть на GitHub</a>{% endif %}

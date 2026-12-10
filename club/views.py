@@ -16,13 +16,13 @@ from django.views.decorators.http import require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
 from projects.covers import request_repository_cover
-from projects.forms import OpeningFormSet
-from projects.models import ProjectCover, TeamOpening
+from projects.forms import OpeningFormSet, ProjectContributorFormSet, ProjectOpeningFormSet
+from projects.models import ProjectCover, ProjectDetailImage, ProjectSpotlight, TeamOpening
 from projects.recruitment import attach_project_cards, published_projects
 
 from . import galaxies
 from .demo_portfolio import GRADUATE, example_origin
-from .forms import JobForm, ProfileCompletionForm, ProfileForm, ProjectForm
+from .forms import JobForm, ProfileCompletionForm, ProfileForm, ProjectCreationForm, ProjectForm
 from .signin import profile_complete
 from .imported_profile import aggregate_fields
 from .map_connections import MAX_DISTANCE, PAGE_SIZE, connection_options, find_connections, path_page
@@ -192,10 +192,12 @@ def map_projects(request, member):
 
 @member_only
 def star_card(request, member, pk):
-    profile = get_object_or_404(with_careers(published_profiles(), work_conditions(request.GET)), pk=pk)
+    people = published_profiles().select_related("member__user")
+    profile = get_object_or_404(with_careers(people, work_conditions(request.GET)), pk=pk)
     projects = attach_project_cards([profile], member)
     job = profile.current_job
     return JsonResponse({
+        "is_staff": profile.member.user.is_staff,
         "projects": [{"id": project.pk, "title": project.title} for project in projects],
         "html": render_to_string("star_projects.html", {"projects": profile.preview_projects}, request=request),
         "career": render_to_string("career_summary.html", {"profile": profile, "show_help": True}),
@@ -218,7 +220,7 @@ def directory(request, member, open_search=False):
 
 @member_only
 def person(request, member, pk):
-    people = with_careers(published_profiles())
+    people = with_careers(published_profiles().select_related("member__user"))
     if settings.DEMO_MODE:
         people = people.annotate(demo_username=F("member__user__username"))
     profile = get_object_or_404(people, pk=pk)
@@ -301,11 +303,20 @@ def edit_project(request, member, pk=None):
     initial = {}
     if project:
         initial["contribution"] = project.contributions.filter(profile=profile).values_list("text", flat=True).first() or ""
-    form = ProjectForm(request.POST if request.method == "POST" else None, request.FILES or None, instance=project, initial=initial)
+    posting = request.method == "POST"
+    form_class = ProjectForm if project else ProjectCreationForm
+    form = form_class(request.POST if posting else None, request.FILES or None, instance=project, initial=initial)
     # Older clients can still save the project without changing its recruitment.
-    roles_submitted = request.method == "POST" and any(name.startswith("openings-") for name in request.POST)
-    openings = OpeningFormSet(request.POST if roles_submitted else None, instance=form.instance, prefix="openings")
-    if request.method == "POST" and form.is_valid() and (not roles_submitted or openings.is_valid()):
+    roles_submitted = posting and any(name.startswith("openings-") for name in request.POST)
+    opening_class = OpeningFormSet if project else ProjectOpeningFormSet
+    openings = opening_class(request.POST if roles_submitted else None, instance=form.instance, prefix="openings")
+    contributors = None
+    if not project:
+        contributors_submitted = posting and any(name.startswith("contributors-") for name in request.POST)
+        contributors = ProjectContributorFormSet(request.POST if contributors_submitted else None, prefix="contributors",
+                                                form_kwargs={"owner": profile})
+    if posting and all((form.is_valid(), not roles_submitted or openings.is_valid(),
+                        contributors is None or not contributors.is_bound or contributors.is_valid())):
         with transaction.atomic():
             saved = form.save(commit=False)
             saved.owner = profile
@@ -315,12 +326,29 @@ def edit_project(request, member, pk=None):
                 ProjectCover.objects.update_or_create(project=saved, defaults={"image": image, "digest": digest(image)})
             elif form.cleaned_data.get("remove_cover"):
                 ProjectCover.objects.filter(project=saved).delete()
+            for model, upload_field, remove_field in (
+                (ProjectDetailImage, "detail_file", "remove_detail_image"),
+                (ProjectSpotlight, "spotlight_file", "remove_spotlight"),
+            ):
+                upload = form.cleaned_data[upload_field]
+                if upload:
+                    model.objects.update_or_create(project=saved, defaults={"image": upload, "digest": digest(upload)})
+                elif form.cleaned_data.get(remove_field):
+                    model.objects.filter(project=saved).delete()
             if "technologies" in request.POST or "technologies_present" in request.POST:
                 saved.technologies.set(form.cleaned_data["technologies"])
             if roles_submitted:
                 openings.instance = saved
                 openings.save()
-            Contribution.objects.update_or_create(project=saved, profile=profile, defaults={"text": form.cleaned_data["contribution"]})
+            own_credit = {"text": form.cleaned_data["contribution"]}
+            if contributors is not None:
+                own_credit["role"] = form.cleaned_data["owner_role"]
+                if contributors.is_bound:
+                    Contribution.objects.bulk_create([
+                        Contribution(project=saved, profile=data["profile"], role=data["role"], text=data["text"])
+                        for data in contributors.cleaned_data if data and not data.get("DELETE")
+                    ])
+            Contribution.objects.update_or_create(project=saved, profile=profile, defaults=own_credit)
             # ModelForm mutates its instance, so recompute the repository after saving.
             saved.__dict__.pop("repository", None)
             removed_cover = form.cleaned_data.get("remove_cover")
@@ -333,8 +361,8 @@ def edit_project(request, member, pk=None):
     cancel_url = reverse("person", args=[profile.pk])
     if in_projects:
         cancel_url = reverse("projects:detail", args=[pk]) if pk else reverse("projects:index")
-    return render(request, "edit.html", {
+    return render(request, "edit.html" if project else "projects/create.html", {
         "form": form, "title": "Редактировать проект" if project else "Добавить проект",
         "intro": "Опишите проект, свой вклад и открытые роли в команде.",
-        "cancel_url": cancel_url, "openings": openings,
+        "cancel_url": cancel_url, "openings": openings, "contributors": contributors, "owner": profile,
     })
